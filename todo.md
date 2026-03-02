@@ -12,3 +12,7 @@
 - [x] Tornar registro de histórico não-bloqueante (email envia mesmo se Supabase falhar)
 - [x] Escrever testes vitest para rota de email (8 testes passando)
 - [x] Salvar checkpoint final
+- [x] Bug: Página fica em branco ao criar agendamento na aba Agendamento
+- [x] Corrigir SchedulePage para usar localStorage (sem depender do Supabase)
+- [x] Corrigir EmailGroupsPage para usar localStorage
+- [x] Garantir que grupos criados apareçam no dropdown de agendamento

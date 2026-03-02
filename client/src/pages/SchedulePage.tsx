@@ -1,59 +1,152 @@
-import { useEffect, useState, useRef } from 'react';
-import { Plus, Trash2, Clock, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import { Plus, Trash2, Clock, ToggleLeft, ToggleRight, X, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import type { ScheduledSend, EmailGroup, ClippingTemplate } from '../types';
+import type { EmailGroup, ClippingTemplate } from '../types';
+
+interface LocalSchedule {
+  id: string;
+  schedule_time: string; // HH:mm format
+  group_id: string;
+  template_id: string | null;
+  is_active: boolean;
+  last_sent_at: string | null;
+  user_id: string;
+  created_at: string;
+}
+
+const STORAGE_KEY = 'clipping_schedules';
+const GROUPS_KEY = 'clipping_email_groups';
+const TEMPLATES_KEY = 'clipping_templates';
+
+function loadSchedulesFromStorage(): LocalSchedule[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSchedulesToStorage(schedules: LocalSchedule[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export default function SchedulePage() {
   const { user } = useAuth();
-  const [schedules, setSchedules] = useState<ScheduledSend[]>([]);
+  const [schedules, setSchedules] = useState<LocalSchedule[]>([]);
   const [groups, setGroups] = useState<EmailGroup[]>([]);
   const [templates, setTemplates] = useState<ClippingTemplate[]>([]);
   const [showNew, setShowNew] = useState(false);
   const [newTime, setNewTime] = useState('08:00');
   const [newGroupId, setNewGroupId] = useState('');
   const [newTemplateId, setNewTemplateId] = useState('');
-  const loadedRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
 
+  // Load from localStorage every time the component mounts
   useEffect(() => {
-    if (!user || loadedRef.current) return;
-    loadedRef.current = true;
+    if (!user) return;
 
-    async function load() {
-      const [s, g, t] = await Promise.all([
-        supabase.from('schedules').select('*').eq('user_id', user!.id).order('scheduled_for'),
-        supabase.from('email_groups').select('*').eq('user_id', user!.id),
-        supabase.from('templates').select('*').eq('user_id', user!.id),
-      ]);
-      setSchedules(s.data ?? []);
-      setGroups(g.data ?? []);
-      setTemplates(t.data ?? []);
+    // Load schedules from localStorage (instant)
+    const localSchedules = loadSchedulesFromStorage();
+    setSchedules(localSchedules);
+
+    // Load groups and templates from localStorage
+    try {
+      const rawGroups = localStorage.getItem(GROUPS_KEY);
+      if (rawGroups) setGroups(JSON.parse(rawGroups));
+    } catch { /* ignore */ }
+    try {
+      const rawTemplates = localStorage.getItem(TEMPLATES_KEY);
+      if (rawTemplates) setTemplates(JSON.parse(rawTemplates));
+    } catch { /* ignore */ }
+
+    // Try loading from Supabase (non-blocking, only updates if data exists)
+    async function loadFromSupabase() {
+      try {
+        const [s, g, t] = await Promise.all([
+          supabase.from('schedules').select('*').eq('user_id', user!.id),
+          supabase.from('email_groups').select('*').eq('user_id', user!.id),
+          supabase.from('templates').select('*').eq('user_id', user!.id),
+        ]);
+
+        if (s.data && s.data.length > 0) {
+          const mapped: LocalSchedule[] = s.data.map((item: any) => ({
+            id: item.id,
+            schedule_time: item.schedule_time || item.scheduled_for?.slice(11, 16) || '08:00',
+            group_id: item.group_id,
+            template_id: item.template_id,
+            is_active: item.is_active ?? item.status === 'pending',
+            last_sent_at: item.last_sent_at,
+            user_id: item.user_id,
+            created_at: item.created_at,
+          }));
+          setSchedules(mapped);
+          saveSchedulesToStorage(mapped);
+        }
+
+        if (g.data && g.data.length > 0) setGroups(g.data);
+        if (t.data && t.data.length > 0) setTemplates(t.data);
+      } catch (err) {
+        console.warn('Could not load from Supabase:', err);
+      }
     }
 
-    load();
+    loadFromSupabase();
   }, [user]);
+
+  // Persist schedules to localStorage whenever they change
+  const updateSchedules = useCallback((updater: (prev: LocalSchedule[]) => LocalSchedule[]) => {
+    setSchedules((prev) => {
+      const next = updater(prev);
+      saveSchedulesToStorage(next);
+      return next;
+    });
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !newGroupId) return;
+    if (!user) return;
+    setError(null);
 
-    const { data } = await supabase
-      .from('schedules')
-      .insert({
-        name: `Schedule ${new Date().toISOString()}`,
-        template_id: newTemplateId || null,
+    // Validate: if no groups exist, show helpful message
+    if (!newGroupId) {
+      setError('Selecione um grupo. Se nenhum grupo aparece, crie um na aba "Grupos de Email" primeiro.');
+      return;
+    }
+
+    const newSchedule: LocalSchedule = {
+      id: crypto.randomUUID(),
+      schedule_time: newTime,
+      group_id: newGroupId,
+      template_id: newTemplateId || null,
+      is_active: true,
+      last_sent_at: null,
+      user_id: user.id,
+      created_at: new Date().toISOString(),
+    };
+
+    // Add locally first (optimistic)
+    updateSchedules((prev) =>
+      [...prev, newSchedule].sort((a, b) => a.schedule_time.localeCompare(b.schedule_time))
+    );
+
+    // Try to persist to Supabase (non-blocking)
+    try {
+      await supabase.from('schedules').insert({
+        id: newSchedule.id,
+        schedule_time: newTime,
         group_id: newGroupId,
-        scheduled_for: new Date(new Date().toDateString() + ' ' + newTime).toISOString(),
-        status: 'pending',
+        template_id: newTemplateId || null,
+        is_active: true,
         user_id: user.id,
-      })
-      .select()
-      .single();
-
-    if (data) {
-      setSchedules((prev) =>
-        [...prev, data].sort((a, b) => a.schedule_time.localeCompare(b.schedule_time))
-      );
+      });
+    } catch (err) {
+      console.warn('Could not save schedule to Supabase:', err);
     }
 
     setShowNew(false);
@@ -63,20 +156,31 @@ export default function SchedulePage() {
   };
 
   const toggleActive = async (id: string, current: boolean) => {
-    const newStatus = current === true ? 'paused' : 'pending';
-    setSchedules((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s))
+    const newActive = !current;
+    updateSchedules((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, is_active: newActive } : s))
     );
-    await supabase.from('schedules').update({ status: newStatus }).eq('id', id);
+
+    try {
+      await supabase.from('schedules').update({ is_active: newActive }).eq('id', id);
+    } catch {
+      // ignore
+    }
   };
 
   const handleDelete = async (id: string) => {
-    setSchedules((prev) => prev.filter((s) => s.id !== id));
-    await supabase.from('schedules').delete().eq('id', id);
+    updateSchedules((prev) => prev.filter((s) => s.id !== id));
+
+    try {
+      await supabase.from('schedules').delete().eq('id', id);
+    } catch {
+      // ignore
+    }
   };
 
-  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? 'Grupo removido';
-  const templateName = (id: string | null) => (id ? templates.find((t) => t.id === id)?.name : null) ?? 'Template padrao';
+  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? 'Grupo';
+  const templateName = (id: string | null) =>
+    id ? templates.find((t) => t.id === id)?.name ?? 'Template' : 'Template padrao';
 
   return (
     <div>
@@ -86,7 +190,7 @@ export default function SchedulePage() {
           <p className="text-slate-500 mt-1 text-sm">Configure envios automaticos em horarios definidos</p>
         </div>
         <button
-          onClick={() => setShowNew(true)}
+          onClick={() => { setShowNew(true); setError(null); }}
           className="flex items-center gap-2 px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 transition-colors text-sm font-medium"
         >
           <Plus size={16} />
@@ -94,11 +198,18 @@ export default function SchedulePage() {
         </button>
       </div>
 
+      {error && (
+        <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700 flex items-start gap-2">
+          <AlertCircle size={18} className="mt-0.5 shrink-0" />
+          <p>{error}</p>
+        </div>
+      )}
+
       {showNew && (
         <form onSubmit={handleCreate} className="bg-white rounded-xl border border-sky-200 shadow-sm p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-slate-800">Novo Agendamento</h3>
-            <button type="button" onClick={() => setShowNew(false)} className="text-slate-400 hover:text-slate-600">
+            <button type="button" onClick={() => { setShowNew(false); setError(null); }} className="text-slate-400 hover:text-slate-600">
               <X size={16} />
             </button>
           </div>
@@ -115,17 +226,22 @@ export default function SchedulePage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1.5">Grupo</label>
-              <select
-                value={newGroupId}
-                onChange={(e) => setNewGroupId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
-                required
-              >
-                <option value="">Selecionar...</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
+              {groups.length === 0 ? (
+                <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-400">
+                  Nenhum grupo criado
+                </div>
+              ) : (
+                <select
+                  value={newGroupId}
+                  onChange={(e) => setNewGroupId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm"
+                >
+                  <option value="">Selecionar...</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              )}
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-500 mb-1.5">Template</label>

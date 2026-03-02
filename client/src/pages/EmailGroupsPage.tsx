@@ -1,8 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Plus, Trash2, Users, Mail, X, UserPlus } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { EmailGroup, EmailGroupMember } from '../types';
+
+const GROUPS_KEY = 'clipping_email_groups';
+const MEMBERS_KEY = 'clipping_email_members';
+
+function loadFromStorage<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveToStorage<T>(key: string, data: T[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // ignore
+  }
+}
 
 export default function EmailGroupsPage() {
   const { user } = useAuth();
@@ -15,70 +35,174 @@ export default function EmailGroupsPage() {
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
 
-  const loadGroups = async () => {
-    if (!user) return;
-    const { data } = await supabase
-      .from('email_groups')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-    setGroups(data ?? []);
-  };
-
-  const loadMembers = async (groupId: string) => {
-    const { data } = await supabase
-      .from('email_group_contacts')
-      .select('*')
-      .eq('group_id', groupId)
-      .order('created_at', { ascending: false });
-    setMembers((prev) => ({ ...prev, [groupId]: data ?? [] }));
-  };
-
+  // Load from localStorage on mount
   useEffect(() => {
-    loadGroups();
+    if (!user) return;
+
+    const localGroups = loadFromStorage<EmailGroup>(GROUPS_KEY);
+    const localMembers = loadFromStorage<EmailGroupMember>(MEMBERS_KEY);
+
+    if (localGroups.length > 0) {
+      setGroups(localGroups);
+      // Organize members by group_id
+      const membersByGroup: Record<string, EmailGroupMember[]> = {};
+      localMembers.forEach((m) => {
+        if (!membersByGroup[m.group_id]) membersByGroup[m.group_id] = [];
+        membersByGroup[m.group_id].push(m);
+      });
+      setMembers(membersByGroup);
+    }
+
+    // Try loading from Supabase (non-blocking)
+    loadFromSupabase();
   }, [user]);
 
+  const loadFromSupabase = async () => {
+    if (!user) return;
+    try {
+      const { data } = await supabase
+        .from('email_groups')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      if (data && data.length > 0) {
+        setGroups(data);
+        saveToStorage(GROUPS_KEY, data);
+      }
+    } catch {
+      // Supabase not available, use local data
+    }
+  };
+
+  const loadMembersFromSupabase = async (groupId: string) => {
+    try {
+      const { data } = await supabase
+        .from('email_group_contacts')
+        .select('*')
+        .eq('group_id', groupId)
+        .order('created_at', { ascending: false });
+      if (data) {
+        setMembers((prev) => {
+          const next = { ...prev, [groupId]: data };
+          // Save all members to storage
+          const allMembers = Object.values(next).flat();
+          saveToStorage(MEMBERS_KEY, allMembers);
+          return next;
+        });
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
-    if (selectedGroup) loadMembers(selectedGroup);
+    if (selectedGroup) loadMembersFromSupabase(selectedGroup);
   }, [selectedGroup]);
+
+  const updateGroups = useCallback((updater: (prev: EmailGroup[]) => EmailGroup[]) => {
+    setGroups((prev) => {
+      const next = updater(prev);
+      saveToStorage(GROUPS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const updateMembers = useCallback((groupId: string, updater: (prev: EmailGroupMember[]) => EmailGroupMember[]) => {
+    setMembers((prev) => {
+      const current = prev[groupId] ?? [];
+      const next = { ...prev, [groupId]: updater(current) };
+      const allMembers = Object.values(next).flat();
+      saveToStorage(MEMBERS_KEY, allMembers);
+      return next;
+    });
+  }, []);
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !newGroupName.trim()) return;
-    await supabase.from('email_groups').insert({
+
+    const newGroup: EmailGroup = {
+      id: crypto.randomUUID(),
       name: newGroupName.trim(),
       description: newGroupDesc.trim(),
       user_id: user.id,
-    });
+      created_at: new Date().toISOString(),
+    };
+
+    // Add locally first
+    updateGroups((prev) => [newGroup, ...prev]);
+
+    // Try Supabase (non-blocking)
+    try {
+      await supabase.from('email_groups').insert({
+        id: newGroup.id,
+        name: newGroup.name,
+        description: newGroup.description,
+        user_id: user.id,
+      });
+    } catch {
+      console.warn('Could not save group to Supabase');
+    }
+
     setNewGroupName('');
     setNewGroupDesc('');
     setShowNewGroup(false);
-    loadGroups();
   };
 
   const handleDeleteGroup = async (id: string) => {
-    await supabase.from('email_groups').delete().eq('id', id);
+    updateGroups((prev) => prev.filter((g) => g.id !== id));
     if (selectedGroup === id) setSelectedGroup(null);
-    loadGroups();
+
+    // Remove members for this group
+    updateMembers(id, () => []);
+
+    try {
+      await supabase.from('email_groups').delete().eq('id', id);
+    } catch {
+      // ignore
+    }
   };
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedGroup || !newMemberEmail.trim()) return;
-    await supabase.from('email_group_contacts').insert({
+
+    const newMember: EmailGroupMember = {
+      id: crypto.randomUUID(),
       group_id: selectedGroup,
       email: newMemberEmail.trim(),
       name: newMemberName.trim(),
-    });
+      created_at: new Date().toISOString(),
+    };
+
+    // Add locally first
+    updateMembers(selectedGroup, (prev) => [newMember, ...prev]);
+
+    // Try Supabase (non-blocking)
+    try {
+      await supabase.from('email_group_contacts').insert({
+        id: newMember.id,
+        group_id: selectedGroup,
+        email: newMember.email,
+        name: newMember.name,
+      });
+    } catch {
+      console.warn('Could not save member to Supabase');
+    }
+
     setNewMemberEmail('');
     setNewMemberName('');
-    loadMembers(selectedGroup);
   };
 
   const handleDeleteMember = async (memberId: string) => {
     if (!selectedGroup) return;
-    await supabase.from('email_group_contacts').delete().eq('id', memberId);
-    loadMembers(selectedGroup);
+    updateMembers(selectedGroup, (prev) => prev.filter((m) => m.id !== memberId));
+
+    try {
+      await supabase.from('email_group_contacts').delete().eq('id', memberId);
+    } catch {
+      // ignore
+    }
   };
 
   const selectedGroupData = groups.find((g) => g.id === selectedGroup);
@@ -161,6 +285,9 @@ export default function EmailGroupsPage() {
                     {group.description && (
                       <p className="text-xs text-slate-400 mt-0.5">{group.description}</p>
                     )}
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {(members[group.id] ?? []).length} membro(s)
+                    </p>
                   </div>
                 </div>
                 <button
