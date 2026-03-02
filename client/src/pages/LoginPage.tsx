@@ -15,9 +15,20 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
+    // In demo mode, always allow login
     const fn = isRegister ? signUp : signIn;
-    const { error: err } = await fn(email, password);
+    const { error: err } = await fn(email || 'demo@clipping.com', password || 'demo123');
 
+    if (err) {
+      setError(err);
+    }
+    setLoading(false);
+  };
+
+  // Auto-login in demo mode
+  const handleDemoLogin = async () => {
+    setLoading(true);
+    const { error: err } = await signIn('demo@clipping.com', 'demo123');
     if (err) {
       setError(err);
     }
@@ -90,16 +101,25 @@ export default function LoginPage() {
             {isRegister ? 'Criar conta' : 'Entrar'}
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setIsRegister(!isRegister);
-              setError('');
-            }}
-            className="w-full mt-3 text-sm text-slate-400 hover:text-sky-400 transition-colors"
-          >
-            {isRegister ? 'Ja tem conta? Entrar' : 'Primeira vez? Criar conta'}
-          </button>
+          <div className="space-y-2 mt-3">
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegister(!isRegister);
+                setError('');
+              }}
+              className="w-full text-sm text-slate-400 hover:text-sky-400 transition-colors"
+            >
+              {isRegister ? 'Ja tem conta? Entrar' : 'Primeira vez? Criar conta'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDemoLogin}
+              className="w-full text-xs text-slate-500 hover:text-slate-300 transition-colors py-2 px-3 rounded bg-slate-700/30 border border-slate-600/30"
+            >
+              Demo Login
+            </button>
+          </div>
         </form>
       </div>
     </div>

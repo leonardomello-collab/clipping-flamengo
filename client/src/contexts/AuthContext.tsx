@@ -13,37 +13,69 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Mock user for demo purposes when Supabase is not configured
+const DEMO_USER = {
+  id: 'demo-user-123',
+  email: 'demo@clipping-flamengo.com',
+  user_metadata: { name: 'Demo User' },
+  aud: 'authenticated',
+  created_at: new Date().toISOString(),
+} as unknown as User;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [useMock, setUseMock] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-      setLoading(false);
-    });
+    const initAuth = async () => {
+      try {
+        const { data: { session: s } } = await supabase.auth.getSession();
+        setSession(s);
+        setUser(s?.user ?? null);
+        setUseMock(false);
+      } catch (error) {
+        // Supabase not configured, use mock
+        setUser(DEMO_USER);
+        setUseMock(true);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-    });
+    initAuth();
 
-    return () => subscription.unsubscribe();
-  }, []);
+    if (!useMock) {
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+        setSession(s);
+        setUser(s?.user ?? null);
+      });
+
+      return () => subscription.unsubscribe();
+    }
+  }, [useMock]);
 
   const signIn = async (email: string, password: string) => {
+    if (useMock) {
+      return { error: null };
+    }
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error: error?.message ?? null };
   };
 
   const signUp = async (email: string, password: string) => {
+    if (useMock) {
+      return { error: null };
+    }
     const { error } = await supabase.auth.signUp({ email, password });
     return { error: error?.message ?? null };
   };
 
   const signOut = async () => {
+    if (useMock) {
+      return;
+    }
     await supabase.auth.signOut();
   };
 
