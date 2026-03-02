@@ -74,15 +74,11 @@
  * - “data-only” → Place, Geometry utilities.
  */
 
-/// <reference types="@types/google.maps" />
-
 import { useEffect, useRef } from "react";
-import { usePersistFn } from "@/hooks/usePersistFn";
-import { cn } from "@/lib/utils";
 
 declare global {
   interface Window {
-    google?: typeof google;
+    google?: any;
   }
 }
 
@@ -111,9 +107,9 @@ function loadMapScript() {
 
 interface MapViewProps {
   className?: string;
-  initialCenter?: google.maps.LatLngLiteral;
+  initialCenter?: any;
   initialZoom?: number;
-  onMapReady?: (map: google.maps.Map) => void;
+  onMapReady?: (map: any) => void;
 }
 
 export function MapView({
@@ -123,9 +119,9 @@ export function MapView({
   onMapReady,
 }: MapViewProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
-  const map = useRef<google.maps.Map | null>(null);
+  const map = useRef<any>(null);
 
-  const init = usePersistFn(async () => {
+  const init = async () => {
     await loadMapScript();
     if (!mapContainer.current) {
       console.error("Map container not found");
@@ -143,13 +139,13 @@ export function MapView({
     if (onMapReady) {
       onMapReady(map.current);
     }
-  });
+  };
 
   useEffect(() => {
     init();
-  }, [init]);
+  }, []);
 
   return (
-    <div ref={mapContainer} className={cn("w-full h-[500px]", className)} />
+    <div ref={mapContainer} className={`w-full h-[500px] ${className || ''}`} />
   );
 }
