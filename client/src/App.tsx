@@ -1,42 +1,53 @@
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
-import ErrorBoundary from "./components/ErrorBoundary";
-import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
+import { useState } from 'react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import LoginPage from './pages/LoginPage';
+import Layout from './components/Layout';
+import DashboardPage from './pages/DashboardPage';
+import NewsPage from './pages/NewsPage';
+import TemplateEditorPage from './pages/TemplateEditorPage';
+import EmailGroupsPage from './pages/EmailGroupsPage';
+import ClippingPreviewPage from './pages/ClippingPreviewPage';
+import SchedulePage from './pages/SchedulePage';
+import HistoryPage from './pages/HistoryPage';
+import type { Page } from './types';
 
+function renderPage(page: Page, onNavigate: (p: Page) => void) {
+  switch (page) {
+    case 'dashboard': return <DashboardPage />;
+    case 'news': return <NewsPage />;
+    case 'template': return <TemplateEditorPage onNavigate={onNavigate} />;
+    case 'groups': return <EmailGroupsPage />;
+    case 'preview': return <ClippingPreviewPage />;
+    case 'schedule': return <SchedulePage />;
+    case 'history': return <HistoryPage />;
+  }
+}
 
-function Router() {
+function AppContent() {
+  const { user, loading } = useAuth();
+  const [currentPage, setCurrentPage] = useState<Page>('dashboard');
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-sky-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) return <LoginPage />;
+
   return (
-    <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
-      <Route component={NotFound} />
-    </Switch>
+    <Layout currentPage={currentPage} onNavigate={setCurrentPage}>
+      {renderPage(currentPage, setCurrentPage)}
+    </Layout>
   );
 }
 
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
-
-function App() {
+export default function App() {
   return (
-    <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        // switchable
-      >
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }
-
-export default App;
