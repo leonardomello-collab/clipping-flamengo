@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Newspaper, AlertTriangle, Clock, ExternalLink, RefreshCw, Database } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 
 function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
   const themeMap: Record<string, NewsArticle[]> = {};
@@ -22,64 +19,38 @@ function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
 }
 
 export default function NewsPage() {
-  const [groups, setGroups] = useState<ThemeGroup[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [expandedTheme, setExpandedTheme] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const loadFromSupabase = async () => {
-    const { data } = await supabase
-      .from('news')
-      .select('*')
-      .order('published_at', { ascending: false });
+  const newsQuery = trpc.news.list.useQuery(undefined, {
+    staleTime: 2 * 60 * 1000,
+  });
+  const syncMutation = trpc.news.sync.useMutation();
+  const utils = trpc.useUtils();
 
-    const articles: NewsArticle[] = data ?? [];
-    const grouped = groupArticles(articles);
-    setGroups(grouped);
-    if (grouped.length > 0 && !expandedTheme) {
-      setExpandedTheme(grouped[0].theme);
-    }
-    return articles.length;
-  };
+  const articles = (newsQuery.data ?? []) as NewsArticle[];
+  const groups = groupArticles(articles);
+
+  // Auto-expand first theme
+  if (groups.length > 0 && !expandedTheme) {
+    setExpandedTheme(groups[0].theme);
+  }
 
   const syncFromBigQuery = async () => {
-    setSyncing(true);
     setSyncMessage(null);
     try {
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/sync-bigquery`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      const json = await res.json();
-      if (!res.ok || json.error) {
-        setSyncMessage({ type: 'error', text: json.error ?? 'Erro ao sincronizar' });
+      const result = await syncMutation.mutateAsync();
+      if (result.success) {
+        setSyncMessage({ type: 'success', text: result.message });
+        await utils.news.list.invalidate();
       } else {
-        setSyncMessage({ type: 'success', text: json.message });
-        await loadFromSupabase();
+        setSyncMessage({ type: 'error', text: result.message });
       }
     } catch (err) {
       setSyncMessage({ type: 'error', text: err instanceof Error ? err.message : 'Erro de rede' });
-    } finally {
-      setSyncing(false);
-      setTimeout(() => setSyncMessage(null), 5000);
     }
+    setTimeout(() => setSyncMessage(null), 5000);
   };
-
-  useEffect(() => {
-    async function init() {
-      setLoading(true);
-      const count = await loadFromSupabase();
-      if (count === 0) {
-        await syncFromBigQuery();
-      }
-      setLoading(false);
-    }
-    init();
-  }, []);
 
   const riskColor = (risk: string) => {
     switch (risk) {
@@ -89,7 +60,7 @@ export default function NewsPage() {
     }
   };
 
-  if (loading) {
+  if (newsQuery.isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3">
         <RefreshCw size={24} className="animate-spin text-sky-500" />
@@ -115,11 +86,11 @@ export default function NewsPage() {
         </div>
         <button
           onClick={syncFromBigQuery}
-          disabled={syncing}
+          disabled={syncMutation.isPending}
           className="flex items-center gap-2 px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 transition-colors text-sm font-medium disabled:opacity-60"
         >
-          <RefreshCw size={16} className={syncing ? 'animate-spin' : ''} />
-          {syncing ? 'Sincronizando...' : 'Sincronizar BigQuery'}
+          <RefreshCw size={16} className={syncMutation.isPending ? 'animate-spin' : ''} />
+          {syncMutation.isPending ? 'Sincronizando...' : 'Sincronizar BigQuery'}
         </button>
       </div>
 

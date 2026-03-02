@@ -1,15 +1,5 @@
 import type { ThemeGroup, TemplateStyles } from '../types';
 
-function riskBadge(risk: string): string {
-  const colors: Record<string, string> = {
-    alto: '#dc2626',
-    medio: '#d97706',
-    baixo: '#16a34a',
-  };
-  const color = colors[risk] || '#6b7280';
-  return `<span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${color};color:#fff;font-size:11px;font-weight:600;text-transform:uppercase;">${risk}</span>`;
-}
-
 export function renderClippingHTML(
   groups: ThemeGroup[],
   styles: TemplateStyles,
@@ -46,8 +36,8 @@ export function renderClippingHTML(
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
                         ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                        &nbsp;${riskBadge(article.risco_crise)}
                       </div>
+                      ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
                     </td>
                   </tr>
                 </table>

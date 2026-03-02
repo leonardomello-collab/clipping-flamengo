@@ -22,3 +22,4 @@
 - [x] Migrar frontend (SchedulePage, EmailGroupsPage, HistoryPage, DashboardPage) para usar tRPC em vez de localStorage/Supabase
 - [x] Testar fluxo completo: criar agendamento → disparo automático → registro no histórico
 - [x] Escrever 23 testes vitest cobrindo email, groups, members, schedules, history
+- [x] Usar notícias reais do BigQuery no Preview & Envio e no scheduler (em vez de dados mock)

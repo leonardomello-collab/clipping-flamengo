@@ -1,18 +1,17 @@
 import { useEffect, useState, useRef } from 'react';
-import { Send, Eye, RefreshCw, CheckCircle, AlertCircle, Mail } from 'lucide-react';
+import { Send, Eye, RefreshCw, CheckCircle, AlertCircle, Mail, Newspaper } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { trpc } from '../lib/trpc';
 import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML } from '../utils/renderClipping';
-import { mockArticles } from '../utils/mockData';
 
-function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
+function buildGroups(articles: Omit<NewsArticle, 'id' | 'created_at'>[]): ThemeGroup[] {
   const map: Record<string, NewsArticle[]> = {};
   for (const a of articles) {
     const t = a.theme || 'Outros Destaques';
     if (!map[t]) map[t] = [];
-    map[t].push(a);
+    map[t].push(a as NewsArticle);
   }
   return Object.entries(map)
     .sort((a, b) => b[1].length - a[1].length)
@@ -31,7 +30,7 @@ export default function ClippingPreviewPage() {
   const userId = user?.id ?? 'demo-user-123';
 
   const [styles] = useState<TemplateStyles>(defaultStyles);
-  const [themeGroups] = useState<ThemeGroup[]>(() => buildGroups(mockArticles));
+  const [themeGroups, setThemeGroups] = useState<ThemeGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [subject, setSubject] = useState('Clipping de Noticias');
   const [testEmail, setTestEmail] = useState('');
@@ -40,14 +39,26 @@ export default function ClippingPreviewPage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   // tRPC queries
+  const newsQuery = trpc.news.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000, // 5 min cache
+  });
   const groupsQuery = trpc.groups.list.useQuery({ userId });
   const groups = groupsQuery.data ?? [];
 
   // tRPC mutation for sending email
   const sendEmailMut = trpc.email.send.useMutation();
 
+  // Build theme groups when news data arrives
+  useEffect(() => {
+    if (newsQuery.data && newsQuery.data.length > 0) {
+      const grouped = buildGroups(newsQuery.data);
+      setThemeGroups(grouped);
+    }
+  }, [newsQuery.data]);
+
   // Render preview in iframe
   useEffect(() => {
+    if (themeGroups.length === 0) return;
     const date = new Date().toLocaleDateString('pt-BR', {
       weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
     });
@@ -108,8 +119,6 @@ export default function ClippingPreviewPage() {
     setSendResult(null);
 
     try {
-      // Get group members via tRPC
-      // We need to fetch members for the selected group
       const groupId = Number(selectedGroupId);
       const group = groups.find((g) => g.id === groupId);
       const groupName = group?.name ?? 'Grupo';
@@ -156,6 +165,33 @@ export default function ClippingPreviewPage() {
 
     setSending(false);
   };
+
+  // Loading state
+  if (newsQuery.isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64 gap-3">
+        <RefreshCw size={24} className="animate-spin text-sky-500" />
+        <p className="text-sm text-slate-500">Carregando noticias do BigQuery...</p>
+      </div>
+    );
+  }
+
+  // Empty state - no news
+  if (themeGroups.length === 0 && !newsQuery.isLoading) {
+    return (
+      <div>
+        <div className="mb-8">
+          <h1 className="text-2xl font-bold text-slate-800">Preview & Envio</h1>
+          <p className="text-slate-500 mt-1 text-sm">Visualize o clipping e envie por email</p>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-12 text-center">
+          <Newspaper size={40} className="mx-auto text-slate-200 mb-3" />
+          <p className="text-slate-600 font-medium">Nenhuma noticia encontrada</p>
+          <p className="text-slate-400 text-sm mt-1">Sincronize as noticias na aba "Noticias" primeiro, clicando em "Sincronizar BigQuery".</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

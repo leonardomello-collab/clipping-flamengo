@@ -1,0 +1,16 @@
+Campos reais da tabela "news" no Supabase:
+- id (uuid)
+- title (text)
+- description (text) → equivale ao "conteudo" no frontend
+- url (text) → equivale ao "link" no frontend
+- source (text)
+- published_at (timestamptz)
+- created_at (timestamptz)
+- updated_at (timestamptz)
+
+Campos que NÃO existem:
+- image → não existe
+- conteudo → é "description"
+- link → é "url"
+- risco_crise → não existe
+- theme → não existe

@@ -1,6 +1,7 @@
 /**
  * Backend Scheduler - Verifica agendamentos a cada minuto e dispara emails
  * Usa o fuso horário America/Sao_Paulo (GMT-3) para comparar horários
+ * Busca notícias reais do Supabase (sincronizadas do BigQuery)
  */
 import nodemailer from "nodemailer";
 import {
@@ -10,25 +11,15 @@ import {
   updateScheduleLastSent,
   createSendHistory,
 } from "./db";
+import { fetchNewsFromSupabase, type MappedNewsArticle } from "./supabaseNews";
 
 // ─── Types ──────────────────────────────────────────────────────────
-
-interface NewsArticle {
-  title: string;
-  link: string;
-  source: string;
-  published_at: string;
-  image: string;
-  conteudo: string;
-  risco_crise: string;
-  theme: string;
-}
 
 interface ThemeGroup {
   theme: string;
   headline: string;
   summary: string;
-  articles: NewsArticle[];
+  articles: MappedNewsArticle[];
 }
 
 interface TemplateStyles {
@@ -45,7 +36,7 @@ interface TemplateStyles {
   logoText: string;
 }
 
-// ─── Default styles & mock data (same as frontend) ──────────────────
+// ─── Default styles ─────────────────────────────────────────────────
 
 const defaultStyles: TemplateStyles = {
   headerBg: '#0f172a',
@@ -61,73 +52,25 @@ const defaultStyles: TemplateStyles = {
   logoText: 'CLIPPING NEWS',
 };
 
-const themeHeadlines: Record<string, { headline: string; summary: string }> = {
-  Economia: {
-    headline: 'Cenario Economico: Selic estavel, dolar em queda e mercados otimistas',
-    summary: 'O Banco Central optou por manter a Selic em 13,75%, enquanto o dolar recuou para R$ 4,87.',
-  },
-  Tecnologia: {
-    headline: 'Tecnologia em destaque: Marco da IA aprovado e investimentos bilionarios',
-    summary: 'O Senado aprovou o marco regulatorio da inteligencia artificial no Brasil.',
-  },
-  'Meio Ambiente': {
-    headline: 'Meio Ambiente: Avancos na Amazonia ofuscados por crise hidrica no Nordeste',
-    summary: 'O desmatamento na Amazonia caiu 40%, mas a crise hidrica ameaca cinco estados nordestinos.',
-  },
-  Saude: {
-    headline: 'Saude: Campanha vacinal massiva em contraste com superlotacao hospitalar',
-    summary: 'O SUS lancou campanha para imunizar 80 milhoes de brasileiros.',
-  },
-  Politica: {
-    headline: 'Politica: Reforma tributaria avanca em meio a escandalo no governo',
-    summary: 'A regulamentacao da reforma tributaria entra em fase final.',
-  },
-};
-
-function getMockArticles(): NewsArticle[] {
-  const now = new Date();
-  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600000).toISOString();
-  return [
-    { title: 'Banco Central mantém Selic em 13,75% e sinaliza cautela com inflação', link: 'https://exemplo.com/economia/selic-mantida', source: 'Folha de S.Paulo', published_at: hoursAgo(1), image: 'https://images.pexels.com/photos/6801648/pexels-photo-6801648.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'O Copom decidiu manter a taxa Selic em 13,75% ao ano.', risco_crise: 'medio', theme: 'Economia' },
-    { title: 'Dólar recua e fecha a R$ 4,87 após dados de emprego nos EUA', link: 'https://exemplo.com/economia/dolar-recua', source: 'Valor Econômico', published_at: hoursAgo(2), image: 'https://images.pexels.com/photos/4386431/pexels-photo-4386431.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'O dólar comercial registrou queda de 0,8%.', risco_crise: 'baixo', theme: 'Economia' },
-    { title: 'Bolsas globais operam em alta com otimismo sobre acordo comercial', link: 'https://exemplo.com/economia/bolsas-alta', source: 'InfoMoney', published_at: hoursAgo(3), image: 'https://images.pexels.com/photos/6120214/pexels-photo-6120214.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Os principais índices acionários registram ganhos.', risco_crise: 'baixo', theme: 'Economia' },
-    { title: 'Novo marco regulatório da IA é aprovado pelo Senado', link: 'https://exemplo.com/tecnologia/marco-ia', source: 'G1', published_at: hoursAgo(2), image: 'https://images.pexels.com/photos/8386440/pexels-photo-8386440.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'O Senado aprovou o marco regulatório para IA.', risco_crise: 'baixo', theme: 'Tecnologia' },
-    { title: 'Big techs investem US$ 50 bi em data centers no Brasil', link: 'https://exemplo.com/tecnologia/data-centers', source: 'Estadão', published_at: hoursAgo(4), image: 'https://images.pexels.com/photos/325229/pexels-photo-325229.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Investimentos conjuntos de US$ 50 bilhões em data centers.', risco_crise: 'baixo', theme: 'Tecnologia' },
-    { title: 'Desmatamento na Amazônia cai 40% no último trimestre', link: 'https://exemplo.com/meio-ambiente/desmatamento-queda', source: 'BBC Brasil', published_at: hoursAgo(3), image: 'https://images.pexels.com/photos/975771/pexels-photo-975771.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Dados do INPE mostram queda de 40%.', risco_crise: 'medio', theme: 'Meio Ambiente' },
-    { title: 'Crise hídrica ameaça abastecimento em cinco estados do Nordeste', link: 'https://exemplo.com/meio-ambiente/crise-hidrica', source: 'UOL', published_at: hoursAgo(1), image: 'https://images.pexels.com/photos/1446076/pexels-photo-1446076.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Estiagem prolongada compromete abastecimento.', risco_crise: 'alto', theme: 'Meio Ambiente' },
-    { title: 'SUS amplia cobertura vacinal com nova campanha nacional', link: 'https://exemplo.com/saude/campanha-vacinal', source: 'Folha de S.Paulo', published_at: hoursAgo(4), image: 'https://images.pexels.com/photos/5863389/pexels-photo-5863389.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Campanha pretende imunizar 80 milhões.', risco_crise: 'baixo', theme: 'Saude' },
-    { title: 'Hospitais públicos enfrentam superlotação em capitais', link: 'https://exemplo.com/saude/superlotacao', source: 'G1', published_at: hoursAgo(2), image: 'https://images.pexels.com/photos/247786/pexels-photo-247786.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Taxa de ocupação superior a 95%.', risco_crise: 'alto', theme: 'Saude' },
-    { title: 'Reforma tributária entra em fase final de regulamentação', link: 'https://exemplo.com/politica/reforma-tributaria', source: 'Valor Econômico', published_at: hoursAgo(3), image: 'https://images.pexels.com/photos/3760067/pexels-photo-3760067.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Congresso avança na regulamentação.', risco_crise: 'medio', theme: 'Politica' },
-    { title: 'Escândalo de corrupção atinge alto escalão do governo federal', link: 'https://exemplo.com/politica/escandalo-corrupcao', source: 'Correio Braziliense', published_at: hoursAgo(1), image: 'https://images.pexels.com/photos/6077123/pexels-photo-6077123.jpeg?auto=compress&cs=tinysrgb&w=600', conteudo: 'Investigações revelaram esquema de desvio.', risco_crise: 'alto', theme: 'Politica' },
-  ];
-}
-
 // ─── HTML Rendering ─────────────────────────────────────────────────
 
-function riskBadge(risk: string): string {
-  const colors: Record<string, string> = { alto: '#dc2626', medio: '#d97706', baixo: '#16a34a' };
-  const color = colors[risk] || '#6b7280';
-  return `<span style="display:inline-block;padding:2px 8px;border-radius:12px;background:${color};color:#fff;font-size:11px;font-weight:600;text-transform:uppercase;">${risk}</span>`;
-}
-
-function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
-  const map: Record<string, NewsArticle[]> = {};
+function buildGroups(articles: MappedNewsArticle[]): ThemeGroup[] {
+  const map: Record<string, MappedNewsArticle[]> = {};
   for (const a of articles) {
-    const t = a.theme || 'Outros Destaques';
+    const t = a.theme || 'Geral';
     if (!map[t]) map[t] = [];
     map[t].push(a);
   }
   return Object.entries(map)
     .sort((a, b) => b[1].length - a[1].length)
-    .map(([theme, arts]) => {
-      const h = themeHeadlines[theme];
-      return {
-        theme,
-        headline: h?.headline || arts[0].title,
-        summary: h?.summary || `${arts.length} matéria(s) sobre este assunto.`,
-        articles: arts,
-      };
-    });
+    .map(([theme, arts]) => ({
+      theme,
+      headline: arts[0].title,
+      summary: arts.length > 1
+        ? `${arts.length} notícias sobre ${theme}.`
+        : arts[0].source,
+      articles: arts,
+    }));
 }
 
 function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: string): string {
@@ -147,14 +90,12 @@ function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: 
               ${group.articles.map((article) => `
                 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;">
                   <tr>
-                    ${article.image ? `<td width="100" style="vertical-align:top;padding-right:12px;">
-                      <img src="${article.image}" width="100" height="70" style="border-radius:6px;object-fit:cover;display:block;" alt="" />
-                    </td>` : ''}
                     <td style="vertical-align:top;">
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
-                        ${article.source} &nbsp;${riskBadge(article.risco_crise)}
+                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                       </div>
+                      ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
                     </td>
                   </tr>
                 </table>
@@ -204,7 +145,6 @@ function getTransporter() {
 
 function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: string } {
   const now = new Date();
-  // Format in Brazil timezone
   const brFormatter = new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Sao_Paulo',
     hour: '2-digit',
@@ -253,8 +193,12 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     const group = groups.find(g => g.id === schedule.groupId);
     const groupName = group?.name || `Grupo #${schedule.groupId}`;
 
-    // Build clipping HTML
-    const articles = getMockArticles();
+    // Build clipping HTML from real Supabase news
+    const articles = await fetchNewsFromSupabase();
+    if (articles.length === 0) {
+      console.log(`  ⚠️ Nenhuma notícia encontrada no Supabase, pulando envio.`);
+      return;
+    }
     const themeGroups = buildGroups(articles);
     const html = renderClippingHTML(themeGroups, defaultStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;

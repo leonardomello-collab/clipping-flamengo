@@ -10,6 +10,7 @@ import {
   getSchedules, createSchedule, updateScheduleActive, deleteSchedule,
   getSendHistory, createSendHistory,
 } from "./db";
+import { fetchNewsFromSupabase, syncNewsFromBigQuery } from "./supabaseNews";
 
 // Configurar transporter do Nodemailer
 const transporter = nodemailer.createTransport({
@@ -28,6 +29,17 @@ export const appRouter = router({
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
+    }),
+  }),
+
+  // ─── News (from Supabase) ────────────────────────────────────────
+  news: router({
+    list: publicProcedure.query(async () => {
+      return fetchNewsFromSupabase();
+    }),
+
+    sync: publicProcedure.mutation(async () => {
+      return syncNewsFromBigQuery();
     }),
   }),
 
