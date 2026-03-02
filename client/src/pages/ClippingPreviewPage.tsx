@@ -43,9 +43,9 @@ export default function ClippingPreviewPage() {
       if (!user) return;
 
       const [templateRes, groupsRes, articlesRes] = await Promise.all([
-        supabase.from('clipping_templates').select('*').eq('user_id', user.id).eq('is_active', true).maybeSingle(),
+        supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
         supabase.from('email_groups').select('*').eq('user_id', user.id),
-        supabase.from('news_articles').select('*').order('published_at', { ascending: false }),
+        supabase.from('news').select('*').order('published_at', { ascending: false }),
       ]);
 
       if (templateRes.data) setStyles(templateRes.data.styles as TemplateStyles);
@@ -90,14 +90,13 @@ export default function ClippingPreviewPage() {
       const articlesCount = themeGroups.reduce((s, g) => s + g.articles.length, 0);
 
       const { data: sendRecord, error: insertError } = await supabase
-        .from('clipping_sends')
+        .from('history')
         .insert({
-          subject,
-          html_content: html,
-          articles_count: articlesCount,
+          group_id: null,
+          template_id: null,
+          recipient_email: testEmail,
           status: 'sending',
           user_id: user.id,
-          resend_email_ids: [],
         })
         .select('id')
         .single();
@@ -133,12 +132,12 @@ export default function ClippingPreviewPage() {
           : 'Email de teste enviado com sucesso!';
         const failDetails = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
         setSendResult({ type: 'success', message: details + failDetails });
-        await supabase.from('clipping_sends').update({
-          status: 'test',
-          resend_email_ids: data.resendIds ?? [],
+        await supabase.from('history').update({
+          status: 'sent',
+          sent_at: new Date().toISOString(),
         }).eq('id', sendId);
       } else {
-        await supabase.from('clipping_sends').update({ status: 'failed' }).eq('id', sendId);
+        await supabase.from('history').update({ status: 'failed' }).eq('id', sendId);
         const errorDetails = data.results
           ?.filter((r: { status: string }) => r.status === 'failed')
           .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)
@@ -159,7 +158,7 @@ export default function ClippingPreviewPage() {
 
     try {
       const { data: membersList } = await supabase
-        .from('email_group_members')
+        .from('email_group_contacts')
         .select('email')
         .eq('group_id', selectedGroupId);
 
@@ -174,16 +173,13 @@ export default function ClippingPreviewPage() {
       const articlesCount = themeGroups.reduce((s, g) => s + g.articles.length, 0);
 
       const { data: sendRecord, error: insertError } = await supabase
-        .from('clipping_sends')
+        .from('history')
         .insert({
           template_id: null,
           group_id: selectedGroupId,
-          subject,
-          html_content: html,
-          articles_count: articlesCount,
+          recipient_email: emails[0],
           status: 'sending',
           user_id: user.id,
-          resend_email_ids: [],
         })
         .select('id')
         .single();
@@ -217,12 +213,12 @@ export default function ClippingPreviewPage() {
         const msg = `Clipping enviado para ${data.sentCount} destinatario(s)!`;
         const failMsg = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
         setSendResult({ type: 'success', message: msg + failMsg });
-        await supabase.from('clipping_sends').update({
+        await supabase.from('history').update({
           status: 'sent',
-          resend_email_ids: data.resendIds ?? [],
+          sent_at: new Date().toISOString(),
         }).eq('id', sendId);
       } else {
-        await supabase.from('clipping_sends').update({ status: 'failed' }).eq('id', sendId);
+        await supabase.from('history').update({ status: 'failed' }).eq('id', sendId);
         const errorDetails = data.results
           ?.filter((r: { status: string }) => r.status === 'failed')
           .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)

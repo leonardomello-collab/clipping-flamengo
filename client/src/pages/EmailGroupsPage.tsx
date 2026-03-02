@@ -27,7 +27,7 @@ export default function EmailGroupsPage() {
 
   const loadMembers = async (groupId: string) => {
     const { data } = await supabase
-      .from('email_group_members')
+      .from('email_group_contacts')
       .select('*')
       .eq('group_id', groupId)
       .order('created_at', { ascending: false });
@@ -65,7 +65,7 @@ export default function EmailGroupsPage() {
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedGroup || !newMemberEmail.trim()) return;
-    await supabase.from('email_group_members').insert({
+    await supabase.from('email_group_contacts').insert({
       group_id: selectedGroup,
       email: newMemberEmail.trim(),
       name: newMemberName.trim(),
@@ -77,7 +77,7 @@ export default function EmailGroupsPage() {
 
   const handleDeleteMember = async (memberId: string) => {
     if (!selectedGroup) return;
-    await supabase.from('email_group_members').delete().eq('id', memberId);
+    await supabase.from('email_group_contacts').delete().eq('id', memberId);
     loadMembers(selectedGroup);
   };
 

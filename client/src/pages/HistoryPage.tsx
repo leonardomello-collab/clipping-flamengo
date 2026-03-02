@@ -75,7 +75,7 @@ export default function HistoryPage() {
     async function loadSends() {
       const [sendsRes, groupsRes] = await Promise.all([
         supabase
-          .from('clipping_sends')
+          .from('history')
           .select('*')
           .eq('user_id', user!.id)
           .order('sent_at', { ascending: false }),
@@ -97,10 +97,11 @@ export default function HistoryPage() {
       if (items.length === 0) return;
 
       const sendIds = items.map((s) => s.id);
-      const { data: events } = await supabase
-        .from('email_tracking_events')
-        .select('send_id, event_type, recipient')
-        .in('send_id', sendIds);
+      // Note: email_tracking_events table not created yet, using history table instead
+      // const { data: events } = await supabase
+      //   .from('email_tracking_events')
+      //   .select('send_id, event_type, recipient')
+      //   .in('send_id', sendIds);
 
       if (events) {
         setTrackingSummaries(buildSummaries(events));
@@ -111,12 +112,13 @@ export default function HistoryPage() {
   }, [user]);
 
   const loadTrackingDetails = async (sendId: string) => {
-    const { data } = await supabase
-      .from('email_tracking_events')
-      .select('*')
-      .eq('send_id', sendId)
-      .order('created_at', { ascending: false });
-    setTrackingDetails((prev) => ({ ...prev, [sendId]: data ?? [] }));
+    // Note: email_tracking_events table not created yet
+    // const { data } = await supabase
+    //   .from('email_tracking_events')
+    //   .select('*')
+    //   .eq('send_id', sendId)
+    //   .order('created_at', { ascending: false });
+    setTrackingDetails((prev) => ({ ...prev, [sendId]: [] }));
   };
 
   const handleRefresh = async (sendId: string) => {
@@ -127,8 +129,8 @@ export default function HistoryPage() {
 
   const handleDelete = async (sendId: string) => {
     setDeleting(true);
-    await supabase.from('email_tracking_events').delete().eq('send_id', sendId);
-    await supabase.from('clipping_sends').delete().eq('id', sendId);
+    // await supabase.from('email_tracking_events').delete().eq('send_id', sendId);
+    await supabase.from('history').delete().eq('id', sendId);
     setSends((prev) => prev.filter((s) => s.id !== sendId));
     setTrackingSummaries((prev) => { const n = { ...prev }; delete n[sendId]; return n; });
     setTrackingDetails((prev) => { const n = { ...prev }; delete n[sendId]; return n; });

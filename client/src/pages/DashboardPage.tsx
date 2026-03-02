@@ -15,10 +15,10 @@ export default function DashboardPage() {
   useEffect(() => {
     async function load() {
       const [a, g, s, sc] = await Promise.all([
-        supabase.from('news_articles').select('id', { count: 'exact', head: true }),
+        supabase.from('news').select('id', { count: 'exact', head: true }),
         supabase.from('email_groups').select('id', { count: 'exact', head: true }),
-        supabase.from('clipping_sends').select('id', { count: 'exact', head: true }),
-        supabase.from('scheduled_sends').select('id', { count: 'exact', head: true }),
+        supabase.from('history').select('id', { count: 'exact', head: true }),
+        supabase.from('schedules').select('id', { count: 'exact', head: true }),
       ]);
       setStats({
         articles: a.count ?? 0,

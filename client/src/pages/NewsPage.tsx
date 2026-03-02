@@ -30,7 +30,7 @@ export default function NewsPage() {
 
   const loadFromSupabase = async () => {
     const { data } = await supabase
-      .from('news_articles')
+      .from('news')
       .select('*')
       .order('published_at', { ascending: false });
 

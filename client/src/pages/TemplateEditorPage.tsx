@@ -69,8 +69,8 @@ export default function TemplateEditorPage({ onNavigate }: Props) {
     async function load() {
       if (!user) return;
       const [templateRes, articlesRes] = await Promise.all([
-        supabase.from('clipping_templates').select('*').eq('user_id', user.id).eq('is_active', true).maybeSingle(),
-        supabase.from('news_articles').select('*').order('published_at', { ascending: false }),
+        supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
+        supabase.from('news').select('*').order('published_at', { ascending: false }),
       ]);
       if (templateRes.data) {
         setStyles(templateRes.data.styles as TemplateStyles);
@@ -102,12 +102,12 @@ export default function TemplateEditorPage({ onNavigate }: Props) {
   const handleSave = async () => {
     if (!user) return;
     if (templateId) {
-      await supabase.from('clipping_templates')
-        .update({ styles, updated_at: new Date().toISOString() })
+      await supabase.from('templates')
+        .update({ content: JSON.stringify(styles), updated_at: new Date().toISOString() })
         .eq('id', templateId);
     } else {
-      const { data } = await supabase.from('clipping_templates')
-        .insert({ name: 'Template Principal', styles, is_active: true, user_id: user.id })
+      const { data } = await supabase.from('templates')
+        .insert({ name: 'Template Principal', subject: 'Clipping de Noticias', content: JSON.stringify(styles), user_id: user.id })
         .select().maybeSingle();
       if (data) setTemplateId(data.id);
     }

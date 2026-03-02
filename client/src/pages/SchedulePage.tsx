@@ -21,9 +21,9 @@ export default function SchedulePage() {
 
     async function load() {
       const [s, g, t] = await Promise.all([
-        supabase.from('scheduled_sends').select('*').eq('user_id', user!.id).order('schedule_time'),
+        supabase.from('schedules').select('*').eq('user_id', user!.id).order('scheduled_for'),
         supabase.from('email_groups').select('*').eq('user_id', user!.id),
-        supabase.from('clipping_templates').select('*').eq('user_id', user!.id),
+        supabase.from('templates').select('*').eq('user_id', user!.id),
       ]);
       setSchedules(s.data ?? []);
       setGroups(g.data ?? []);
@@ -38,12 +38,13 @@ export default function SchedulePage() {
     if (!user || !newGroupId) return;
 
     const { data } = await supabase
-      .from('scheduled_sends')
+      .from('schedules')
       .insert({
+        name: `Schedule ${new Date().toISOString()}`,
         template_id: newTemplateId || null,
         group_id: newGroupId,
-        schedule_time: newTime,
-        is_active: true,
+        scheduled_for: new Date(new Date().toDateString() + ' ' + newTime).toISOString(),
+        status: 'pending',
         user_id: user.id,
       })
       .select()
@@ -62,15 +63,16 @@ export default function SchedulePage() {
   };
 
   const toggleActive = async (id: string, current: boolean) => {
+    const newStatus = current === true ? 'paused' : 'pending';
     setSchedules((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, is_active: !current } : s))
+      prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s))
     );
-    await supabase.from('scheduled_sends').update({ is_active: !current }).eq('id', id);
+    await supabase.from('schedules').update({ status: newStatus }).eq('id', id);
   };
 
   const handleDelete = async (id: string) => {
     setSchedules((prev) => prev.filter((s) => s.id !== id));
-    await supabase.from('scheduled_sends').delete().eq('id', id);
+    await supabase.from('schedules').delete().eq('id', id);
   };
 
   const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? 'Grupo removido';
