@@ -22,7 +22,6 @@ function renderPage(page: Page, onNavigate: (p: Page) => void) {
     case 'history': return <HistoryPage />;
   }
 }
-
 function AppContent() {
   const { user, loading } = useAuth();
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
@@ -37,6 +36,7 @@ function AppContent() {
 
   if (!user) return <LoginPage />;
 
+  // make sure to consider if you need authentication for certain routes
   return (
     <Layout currentPage={currentPage} onNavigate={setCurrentPage}>
       {renderPage(currentPage, setCurrentPage)}

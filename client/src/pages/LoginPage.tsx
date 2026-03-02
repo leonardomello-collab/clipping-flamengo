@@ -3,7 +3,7 @@ import { Newspaper, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function LoginPage() {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, demoLogin } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,9 +15,8 @@ export default function LoginPage() {
     setLoading(true);
     setError('');
 
-    // In demo mode, always allow login
     const fn = isRegister ? signUp : signIn;
-    const { error: err } = await fn(email || 'demo@clipping.com', password || 'demo123');
+    const { error: err } = await fn(email, password);
 
     if (err) {
       setError(err);
@@ -25,14 +24,8 @@ export default function LoginPage() {
     setLoading(false);
   };
 
-  // Auto-login in demo mode
-  const handleDemoLogin = async () => {
-    setLoading(true);
-    const { error: err } = await signIn('demo@clipping.com', 'demo123');
-    if (err) {
-      setError(err);
-    }
-    setLoading(false);
+  const handleDemoLogin = () => {
+    demoLogin();
   };
 
   return (

@@ -42,17 +42,21 @@ export default function ClippingPreviewPage() {
     async function load() {
       if (!user) return;
 
-      const [templateRes, groupsRes, articlesRes] = await Promise.all([
-        supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
-        supabase.from('email_groups').select('*').eq('user_id', user.id),
-        supabase.from('news').select('*').order('published_at', { ascending: false }),
-      ]);
+      try {
+        const [templateRes, groupsRes, articlesRes] = await Promise.all([
+          supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
+          supabase.from('email_groups').select('*').eq('user_id', user.id),
+          supabase.from('news').select('*').order('published_at', { ascending: false }),
+        ]);
 
-      if (templateRes.data) setStyles(templateRes.data.styles as TemplateStyles);
-      setGroups(groupsRes.data ?? []);
+        if (templateRes.data) setStyles(templateRes.data.styles as TemplateStyles);
+        setGroups(groupsRes.data ?? []);
 
-      const articles: NewsArticle[] = articlesRes.data ?? [];
-      setThemeGroups(buildGroups(articles));
+        const articles: NewsArticle[] = articlesRes.data ?? [];
+        setThemeGroups(buildGroups(articles));
+      } catch (err) {
+        console.warn('Error loading data from Supabase:', err);
+      }
       setLoading(false);
     }
     load();
@@ -80,6 +84,42 @@ export default function ClippingPreviewPage() {
     return renderClippingHTML(themeGroups, styles, date);
   };
 
+  // Helper to try recording send in history (non-blocking)
+  const tryRecordHistory = async (data: {
+    group_id: string | null;
+    template_id: string | null;
+    recipient_email: string;
+    status: string;
+  }) => {
+    try {
+      const { data: sendRecord, error } = await supabase
+        .from('history')
+        .insert({
+          ...data,
+          user_id: user?.id,
+        })
+        .select('id')
+        .single();
+      if (error) {
+        console.warn('Could not record in history:', error.message);
+        return null;
+      }
+      return sendRecord?.id ?? null;
+    } catch (err) {
+      console.warn('History recording failed:', err);
+      return null;
+    }
+  };
+
+  const tryUpdateHistory = async (id: string | null, updates: Record<string, any>) => {
+    if (!id) return;
+    try {
+      await supabase.from('history').update(updates).eq('id', id);
+    } catch (err) {
+      console.warn('History update failed:', err);
+    }
+  };
+
   const handleTestSend = async () => {
     if (!testEmail.trim() || !user) return;
     setSending(true);
@@ -87,29 +127,16 @@ export default function ClippingPreviewPage() {
 
     try {
       const html = getHTML();
-      const articlesCount = themeGroups.reduce((s, g) => s + g.articles.length, 0);
 
-      const { data: sendRecord, error: insertError } = await supabase
-        .from('history')
-        .insert({
-          group_id: null,
-          template_id: null,
-          recipient_email: testEmail,
-          status: 'sending',
-          user_id: user.id,
-        })
-        .select('id')
-        .single();
+      // Try to record in history (non-blocking - don't stop if it fails)
+      const sendId = await tryRecordHistory({
+        group_id: null,
+        template_id: null,
+        recipient_email: testEmail,
+        status: 'sending',
+      });
 
-      if (insertError || !sendRecord) {
-        setSendResult({ type: 'error', message: 'Erro ao registrar envio no banco de dados.' });
-        setSending(false);
-        return;
-      }
-
-      const sendId = sendRecord.id;
-
-      const apiUrl = `http://localhost:3001/api/send-email`;
+      const apiUrl = `/api/send-email`;
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
@@ -130,12 +157,12 @@ export default function ClippingPreviewPage() {
           : 'Email de teste enviado com sucesso!';
         const failDetails = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
         setSendResult({ type: 'success', message: details + failDetails });
-        await supabase.from('history').update({
+        await tryUpdateHistory(sendId, {
           status: 'sent',
           sent_at: new Date().toISOString(),
-        }).eq('id', sendId);
+        });
       } else {
-        await supabase.from('history').update({ status: 'failed' }).eq('id', sendId);
+        await tryUpdateHistory(sendId, { status: 'failed' });
         const errorDetails = data.results
           ?.filter((r: { status: string }) => r.status === 'failed')
           .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)
@@ -143,7 +170,7 @@ export default function ClippingPreviewPage() {
         setSendResult({ type: 'error', message: errorDetails || data.error || 'Falha ao enviar email' });
       }
     } catch {
-      setSendResult({ type: 'error', message: 'Erro de conexao. Verifique a edge function.' });
+      setSendResult({ type: 'error', message: 'Erro de conexao. Verifique o servidor.' });
     }
 
     setSending(false);
@@ -168,29 +195,16 @@ export default function ClippingPreviewPage() {
       }
 
       const html = getHTML();
-      const articlesCount = themeGroups.reduce((s, g) => s + g.articles.length, 0);
 
-      const { data: sendRecord, error: insertError } = await supabase
-        .from('history')
-        .insert({
-          template_id: null,
-          group_id: selectedGroupId,
-          recipient_email: emails[0],
-          status: 'sending',
-          user_id: user.id,
-        })
-        .select('id')
-        .single();
+      // Try to record in history (non-blocking)
+      const sendId = await tryRecordHistory({
+        template_id: null,
+        group_id: selectedGroupId,
+        recipient_email: emails[0],
+        status: 'sending',
+      });
 
-      if (insertError || !sendRecord) {
-        setSendResult({ type: 'error', message: 'Erro ao registrar envio no banco de dados.' });
-        setSending(false);
-        return;
-      }
-
-      const sendId = sendRecord.id;
-
-      const apiUrl = `http://localhost:3001/api/send-email`;
+      const apiUrl = `/api/send-email`;
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
@@ -209,12 +223,12 @@ export default function ClippingPreviewPage() {
         const msg = `Clipping enviado para ${data.sentCount} destinatario(s)!`;
         const failMsg = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
         setSendResult({ type: 'success', message: msg + failMsg });
-        await supabase.from('history').update({
+        await tryUpdateHistory(sendId, {
           status: 'sent',
           sent_at: new Date().toISOString(),
-        }).eq('id', sendId);
+        });
       } else {
-        await supabase.from('history').update({ status: 'failed' }).eq('id', sendId);
+        await tryUpdateHistory(sendId, { status: 'failed' });
         const errorDetails = data.results
           ?.filter((r: { status: string }) => r.status === 'failed')
           .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)
