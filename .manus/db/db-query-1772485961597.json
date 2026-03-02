@@ -1,0 +1,21 @@
+{
+  "query": "SELECT * FROM schedules;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT * FROM schedules;",
+  "rows": [
+    {
+      "id": "1",
+      "scheduleTime": "08:00",
+      "groupId": "1",
+      "templateId": "NULL",
+      "isActive": "1",
+      "lastSentAt": "NULL",
+      "lastSentDate": "NULL",
+      "userId": "demo-user-123",
+      "createdAt": "2026-03-02 21:11:41"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tscheduleTime\tgroupId\ttemplateId\tisActive\tlastSentAt\tlastSentDate\tuserId\tcreatedAt\n1\t08:00\t1\tNULL\t1\tNULL\tNULL\tdemo-user-123\t2026-03-02 21:11:41\n",
+  "stderr": "",
+  "execution_time_ms": 63
+}

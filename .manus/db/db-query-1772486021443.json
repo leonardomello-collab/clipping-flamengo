@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO schedules (scheduleTime, groupId, isActive, userId) VALUES ('18:14', 1, true, 'demo-user-123');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute INSERT INTO schedules (scheduleTime, groupId, isActive, userId) VALUES ('18:14', 1, true, 'demo-user-123');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 59
+}

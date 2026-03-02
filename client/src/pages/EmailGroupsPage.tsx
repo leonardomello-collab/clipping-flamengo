@@ -1,212 +1,98 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { Plus, Trash2, Users, Mail, X, UserPlus } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import type { EmailGroup, EmailGroupMember } from '../types';
-
-const GROUPS_KEY = 'clipping_email_groups';
-const MEMBERS_KEY = 'clipping_email_members';
-
-function loadFromStorage<T>(key: string): T[] {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveToStorage<T>(key: string, data: T[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch {
-    // ignore
-  }
-}
+import { trpc } from '../lib/trpc';
 
 export default function EmailGroupsPage() {
   const { user } = useAuth();
-  const [groups, setGroups] = useState<EmailGroup[]>([]);
-  const [members, setMembers] = useState<Record<string, EmailGroupMember[]>>({});
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const userId = user?.id ?? 'demo-user-123';
+
+  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupDesc, setNewGroupDesc] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
 
-  // Load from localStorage on mount
-  useEffect(() => {
-    if (!user) return;
+  // tRPC queries
+  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  const membersQuery = trpc.members.list.useQuery(
+    { groupId: selectedGroupId! },
+    { enabled: selectedGroupId !== null }
+  );
 
-    const localGroups = loadFromStorage<EmailGroup>(GROUPS_KEY);
-    const localMembers = loadFromStorage<EmailGroupMember>(MEMBERS_KEY);
+  const utils = trpc.useUtils();
 
-    if (localGroups.length > 0) {
-      setGroups(localGroups);
-      // Organize members by group_id
-      const membersByGroup: Record<string, EmailGroupMember[]> = {};
-      localMembers.forEach((m) => {
-        if (!membersByGroup[m.group_id]) membersByGroup[m.group_id] = [];
-        membersByGroup[m.group_id].push(m);
-      });
-      setMembers(membersByGroup);
-    }
+  // Mutations
+  const createGroupMut = trpc.groups.create.useMutation({
+    onSuccess: () => {
+      utils.groups.list.invalidate({ userId });
+    },
+  });
 
-    // Try loading from Supabase (non-blocking)
-    loadFromSupabase();
-  }, [user]);
+  const deleteGroupMut = trpc.groups.delete.useMutation({
+    onSuccess: () => {
+      utils.groups.list.invalidate({ userId });
+    },
+  });
 
-  const loadFromSupabase = async () => {
-    if (!user) return;
-    try {
-      const { data } = await supabase
-        .from('email_groups')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
-      if (data && data.length > 0) {
-        setGroups(data);
-        saveToStorage(GROUPS_KEY, data);
+  const addMemberMut = trpc.members.add.useMutation({
+    onSuccess: () => {
+      if (selectedGroupId !== null) {
+        utils.members.list.invalidate({ groupId: selectedGroupId });
       }
-    } catch {
-      // Supabase not available, use local data
-    }
-  };
+    },
+  });
 
-  const loadMembersFromSupabase = async (groupId: string) => {
-    try {
-      const { data } = await supabase
-        .from('email_group_contacts')
-        .select('*')
-        .eq('group_id', groupId)
-        .order('created_at', { ascending: false });
-      if (data) {
-        setMembers((prev) => {
-          const next = { ...prev, [groupId]: data };
-          // Save all members to storage
-          const allMembers = Object.values(next).flat();
-          saveToStorage(MEMBERS_KEY, allMembers);
-          return next;
-        });
+  const removeMemberMut = trpc.members.remove.useMutation({
+    onSuccess: () => {
+      if (selectedGroupId !== null) {
+        utils.members.list.invalidate({ groupId: selectedGroupId });
       }
-    } catch {
-      // ignore
-    }
-  };
+    },
+  });
 
-  useEffect(() => {
-    if (selectedGroup) loadMembersFromSupabase(selectedGroup);
-  }, [selectedGroup]);
-
-  const updateGroups = useCallback((updater: (prev: EmailGroup[]) => EmailGroup[]) => {
-    setGroups((prev) => {
-      const next = updater(prev);
-      saveToStorage(GROUPS_KEY, next);
-      return next;
-    });
-  }, []);
-
-  const updateMembers = useCallback((groupId: string, updater: (prev: EmailGroupMember[]) => EmailGroupMember[]) => {
-    setMembers((prev) => {
-      const current = prev[groupId] ?? [];
-      const next = { ...prev, [groupId]: updater(current) };
-      const allMembers = Object.values(next).flat();
-      saveToStorage(MEMBERS_KEY, allMembers);
-      return next;
-    });
-  }, []);
+  const groups = groupsQuery.data ?? [];
+  const currentMembers = membersQuery.data ?? [];
+  const selectedGroupData = groups.find((g) => g.id === selectedGroupId);
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !newGroupName.trim()) return;
+    if (!newGroupName.trim()) return;
 
-    const newGroup: EmailGroup = {
-      id: crypto.randomUUID(),
+    await createGroupMut.mutateAsync({
       name: newGroupName.trim(),
-      description: newGroupDesc.trim(),
-      user_id: user.id,
-      created_at: new Date().toISOString(),
-    };
-
-    // Add locally first
-    updateGroups((prev) => [newGroup, ...prev]);
-
-    // Try Supabase (non-blocking)
-    try {
-      await supabase.from('email_groups').insert({
-        id: newGroup.id,
-        name: newGroup.name,
-        description: newGroup.description,
-        user_id: user.id,
-      });
-    } catch {
-      console.warn('Could not save group to Supabase');
-    }
+      description: newGroupDesc.trim() || undefined,
+      userId,
+    });
 
     setNewGroupName('');
     setNewGroupDesc('');
     setShowNewGroup(false);
   };
 
-  const handleDeleteGroup = async (id: string) => {
-    updateGroups((prev) => prev.filter((g) => g.id !== id));
-    if (selectedGroup === id) setSelectedGroup(null);
-
-    // Remove members for this group
-    updateMembers(id, () => []);
-
-    try {
-      await supabase.from('email_groups').delete().eq('id', id);
-    } catch {
-      // ignore
-    }
+  const handleDeleteGroup = async (id: number) => {
+    if (selectedGroupId === id) setSelectedGroupId(null);
+    await deleteGroupMut.mutateAsync({ id, userId });
   };
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedGroup || !newMemberEmail.trim()) return;
+    if (selectedGroupId === null || !newMemberEmail.trim()) return;
 
-    const newMember: EmailGroupMember = {
-      id: crypto.randomUUID(),
-      group_id: selectedGroup,
+    await addMemberMut.mutateAsync({
+      groupId: selectedGroupId,
+      name: newMemberName.trim() || newMemberEmail.trim(),
       email: newMemberEmail.trim(),
-      name: newMemberName.trim(),
-      created_at: new Date().toISOString(),
-    };
-
-    // Add locally first
-    updateMembers(selectedGroup, (prev) => [newMember, ...prev]);
-
-    // Try Supabase (non-blocking)
-    try {
-      await supabase.from('email_group_contacts').insert({
-        id: newMember.id,
-        group_id: selectedGroup,
-        email: newMember.email,
-        name: newMember.name,
-      });
-    } catch {
-      console.warn('Could not save member to Supabase');
-    }
+    });
 
     setNewMemberEmail('');
     setNewMemberName('');
   };
 
-  const handleDeleteMember = async (memberId: string) => {
-    if (!selectedGroup) return;
-    updateMembers(selectedGroup, (prev) => prev.filter((m) => m.id !== memberId));
-
-    try {
-      await supabase.from('email_group_contacts').delete().eq('id', memberId);
-    } catch {
-      // ignore
-    }
+  const handleDeleteMember = async (memberId: number) => {
+    await removeMemberMut.mutateAsync({ id: memberId });
   };
-
-  const selectedGroupData = groups.find((g) => g.id === selectedGroup);
-  const currentMembers = selectedGroup ? (members[selectedGroup] ?? []) : [];
 
   return (
     <div>
@@ -250,15 +136,23 @@ export default function EmailGroupsPage() {
                 />
                 <button
                   type="submit"
-                  className="w-full py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 text-sm font-medium transition-colors"
+                  disabled={createGroupMut.isPending}
+                  className="w-full py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 text-sm font-medium transition-colors disabled:opacity-50"
                 >
-                  Criar Grupo
+                  {createGroupMut.isPending ? 'Criando...' : 'Criar Grupo'}
                 </button>
               </div>
             </form>
           )}
 
-          {groups.length === 0 && !showNewGroup && (
+          {groupsQuery.isLoading && (
+            <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-8 text-center">
+              <div className="w-6 h-6 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+              <p className="text-sm text-slate-500">Carregando grupos...</p>
+            </div>
+          )}
+
+          {!groupsQuery.isLoading && groups.length === 0 && !showNewGroup && (
             <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-8 text-center">
               <Users size={32} className="mx-auto text-slate-300 mb-3" />
               <p className="text-sm text-slate-500">Nenhum grupo criado ainda</p>
@@ -268,26 +162,23 @@ export default function EmailGroupsPage() {
           {groups.map((group) => (
             <button
               key={group.id}
-              onClick={() => setSelectedGroup(group.id)}
+              onClick={() => setSelectedGroupId(group.id)}
               className={`w-full text-left bg-white rounded-xl border shadow-sm p-4 transition-all hover:shadow-md ${
-                selectedGroup === group.id ? 'border-sky-300 ring-1 ring-sky-200' : 'border-slate-100'
+                selectedGroupId === group.id ? 'border-sky-300 ring-1 ring-sky-200' : 'border-slate-100'
               }`}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
-                    selectedGroup === group.id ? 'bg-sky-100' : 'bg-slate-100'
+                    selectedGroupId === group.id ? 'bg-sky-100' : 'bg-slate-100'
                   }`}>
-                    <Users size={16} className={selectedGroup === group.id ? 'text-sky-600' : 'text-slate-500'} />
+                    <Users size={16} className={selectedGroupId === group.id ? 'text-sky-600' : 'text-slate-500'} />
                   </div>
                   <div>
                     <p className="font-medium text-slate-800 text-sm">{group.name}</p>
                     {group.description && (
                       <p className="text-xs text-slate-400 mt-0.5">{group.description}</p>
                     )}
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {(members[group.id] ?? []).length} membro(s)
-                    </p>
                   </div>
                 </div>
                 <button
@@ -327,7 +218,8 @@ export default function EmailGroupsPage() {
                   />
                   <button
                     type="submit"
-                    className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 text-sm font-medium transition-colors"
+                    disabled={addMemberMut.isPending}
+                    className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 text-sm font-medium transition-colors disabled:opacity-50"
                   >
                     <UserPlus size={14} />
                     Adicionar
@@ -336,7 +228,13 @@ export default function EmailGroupsPage() {
               </form>
 
               <div className="divide-y divide-slate-50">
-                {currentMembers.length === 0 && (
+                {membersQuery.isLoading && (
+                  <div className="p-8 text-center">
+                    <div className="w-5 h-5 border-2 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                    <p className="text-sm text-slate-400">Carregando membros...</p>
+                  </div>
+                )}
+                {!membersQuery.isLoading && currentMembers.length === 0 && (
                   <div className="p-8 text-center">
                     <Mail size={24} className="mx-auto text-slate-300 mb-2" />
                     <p className="text-sm text-slate-400">Nenhum membro neste grupo</p>

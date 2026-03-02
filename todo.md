@@ -16,3 +16,9 @@
 - [x] Corrigir SchedulePage para usar localStorage (sem depender do Supabase)
 - [x] Corrigir EmailGroupsPage para usar localStorage
 - [x] Garantir que grupos criados apareçam no dropdown de agendamento
+- [x] Criar tabelas no banco (schedules, email_groups, group_members, send_history)
+- [x] Criar procedures tRPC para CRUD de agendamentos, grupos e histórico
+- [x] Implementar cron job no backend que verifica agendamentos a cada minuto e envia emails
+- [x] Migrar frontend (SchedulePage, EmailGroupsPage, HistoryPage, DashboardPage) para usar tRPC em vez de localStorage/Supabase
+- [x] Testar fluxo completo: criar agendamento → disparo automático → registro no histórico
+- [x] Escrever 23 testes vitest cobrindo email, groups, members, schedules, history

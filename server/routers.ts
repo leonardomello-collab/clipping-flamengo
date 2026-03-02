@@ -4,6 +4,12 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { z } from "zod";
 import nodemailer from "nodemailer";
+import {
+  getEmailGroups, createEmailGroup, deleteEmailGroup,
+  getGroupMembers, addGroupMember, removeGroupMember,
+  getSchedules, createSchedule, updateScheduleActive, deleteSchedule,
+  getSendHistory, createSendHistory,
+} from "./db";
 
 // Configurar transporter do Nodemailer
 const transporter = nodemailer.createTransport({
@@ -21,62 +27,177 @@ export const appRouter = router({
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
+      return { success: true } as const;
     }),
   }),
 
+  // ─── Email Groups ────────────────────────────────────────────────
+  groups: router({
+    list: publicProcedure
+      .input(z.object({ userId: z.string() }))
+      .query(async ({ input }) => {
+        return getEmailGroups(input.userId);
+      }),
+
+    create: publicProcedure
+      .input(z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        userId: z.string(),
+      }))
+      .mutation(async ({ input }) => {
+        return createEmailGroup({
+          name: input.name,
+          description: input.description ?? null,
+          userId: input.userId,
+        });
+      }),
+
+    delete: publicProcedure
+      .input(z.object({ id: z.number(), userId: z.string() }))
+      .mutation(async ({ input }) => {
+        await deleteEmailGroup(input.id, input.userId);
+        return { success: true };
+      }),
+  }),
+
+  // ─── Group Members ───────────────────────────────────────────────
+  members: router({
+    list: publicProcedure
+      .input(z.object({ groupId: z.number() }))
+      .query(async ({ input }) => {
+        return getGroupMembers(input.groupId);
+      }),
+
+    add: publicProcedure
+      .input(z.object({
+        groupId: z.number(),
+        name: z.string().min(1),
+        email: z.string().email(),
+      }))
+      .mutation(async ({ input }) => {
+        return addGroupMember({
+          groupId: input.groupId,
+          name: input.name,
+          email: input.email,
+        });
+      }),
+
+    remove: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => {
+        await removeGroupMember(input.id);
+        return { success: true };
+      }),
+  }),
+
+  // ─── Schedules ───────────────────────────────────────────────────
+  schedules: router({
+    list: publicProcedure
+      .input(z.object({ userId: z.string() }))
+      .query(async ({ input }) => {
+        return getSchedules(input.userId);
+      }),
+
+    create: publicProcedure
+      .input(z.object({
+        scheduleTime: z.string().regex(/^\d{2}:\d{2}$/),
+        groupId: z.number(),
+        templateId: z.number().optional(),
+        userId: z.string(),
+      }))
+      .mutation(async ({ input }) => {
+        return createSchedule({
+          scheduleTime: input.scheduleTime,
+          groupId: input.groupId,
+          templateId: input.templateId ?? null,
+          userId: input.userId,
+        });
+      }),
+
+    toggleActive: publicProcedure
+      .input(z.object({ id: z.number(), isActive: z.boolean() }))
+      .mutation(async ({ input }) => {
+        await updateScheduleActive(input.id, input.isActive);
+        return { success: true };
+      }),
+
+    delete: publicProcedure
+      .input(z.object({ id: z.number(), userId: z.string() }))
+      .mutation(async ({ input }) => {
+        await deleteSchedule(input.id, input.userId);
+        return { success: true };
+      }),
+  }),
+
+  // ─── Send History ────────────────────────────────────────────────
+  history: router({
+    list: publicProcedure
+      .input(z.object({ userId: z.string() }))
+      .query(async ({ input }) => {
+        return getSendHistory(input.userId);
+      }),
+  }),
+
+  // ─── Email Send ──────────────────────────────────────────────────
   email: router({
     send: publicProcedure
       .input(z.object({
         to: z.array(z.string().email()),
         subject: z.string(),
         html: z.string(),
+        userId: z.string().optional(),
+        groupName: z.string().optional(),
+        sendType: z.enum(["manual", "scheduled", "test"]).optional(),
       }))
       .mutation(async ({ input }) => {
-        const { to, subject, html } = input;
-        
+        const { to, subject, html, userId, groupName, sendType } = input;
+
         console.log(`📧 Enviando email para ${to.length} destinatário(s)...`);
-        
+
         const results = [];
-        
+
         for (const email of to) {
           try {
             await transporter.sendMail({
-              from: 'Comunicação Flamengo <ascomflamengo@gmail.com>',
+              from: `Comunicação Flamengo <${process.env.GMAIL_USER || 'ascomflamengo@gmail.com'}>`,
               to: email,
               subject,
               html,
             });
-            
-            results.push({
-              email,
-              status: 'success' as const,
-              error: null,
-            });
-            
+
+            results.push({ email, status: 'success' as const, error: null });
             console.log(`✅ Email enviado para ${email}`);
           } catch (error: any) {
-            results.push({
-              email,
-              status: 'failed' as const,
-              error: error.message,
-            });
-            
+            results.push({ email, status: 'failed' as const, error: error.message });
             console.error(`❌ Erro ao enviar para ${email}:`, error.message);
           }
         }
-        
+
         const sentCount = results.filter((r) => r.status === 'success').length;
         const failedCount = results.filter((r) => r.status === 'failed').length;
-        
-        return {
-          success: sentCount > 0,
-          sentCount,
-          failedCount,
-          results,
-        };
+
+        // Log to send_history if userId is provided
+        if (userId) {
+          try {
+            await createSendHistory({
+              subject,
+              recipientCount: to.length,
+              successCount: sentCount,
+              failedCount,
+              groupName: groupName ?? null,
+              scheduleId: null,
+              sendType: sendType ?? 'manual',
+              status: failedCount === 0 ? 'success' : sentCount > 0 ? 'partial' : 'failed',
+              details: results,
+              userId,
+            });
+          } catch (err) {
+            console.warn('Could not log send history:', err);
+          }
+        }
+
+        return { success: sentCount > 0, sentCount, failedCount, results };
       }),
   }),
 });

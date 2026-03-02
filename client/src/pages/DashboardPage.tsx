@@ -1,34 +1,22 @@
-import { useEffect, useState } from 'react';
 import { Newspaper, Users, Send, Clock, AlertTriangle, TrendingUp } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-
-interface Stats {
-  articles: number;
-  groups: number;
-  sends: number;
-  schedules: number;
-}
+import { useAuth } from '../contexts/AuthContext';
+import { trpc } from '../lib/trpc';
+import { mockArticles } from '../utils/mockData';
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState<Stats>({ articles: 0, groups: 0, sends: 0, schedules: 0 });
+  const { user } = useAuth();
+  const userId = user?.id ?? 'demo-user-123';
 
-  useEffect(() => {
-    async function load() {
-      const [a, g, s, sc] = await Promise.all([
-        supabase.from('news').select('id', { count: 'exact', head: true }),
-        supabase.from('email_groups').select('id', { count: 'exact', head: true }),
-        supabase.from('history').select('id', { count: 'exact', head: true }),
-        supabase.from('schedules').select('id', { count: 'exact', head: true }),
-      ]);
-      setStats({
-        articles: a.count ?? 0,
-        groups: g.count ?? 0,
-        sends: s.count ?? 0,
-        schedules: sc.count ?? 0,
-      });
-    }
-    load();
-  }, []);
+  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  const schedulesQuery = trpc.schedules.list.useQuery({ userId });
+  const historyQuery = trpc.history.list.useQuery({ userId });
+
+  const stats = {
+    articles: mockArticles.length,
+    groups: groupsQuery.data?.length ?? 0,
+    sends: historyQuery.data?.length ?? 0,
+    schedules: schedulesQuery.data?.length ?? 0,
+  };
 
   const cards = [
     { label: 'Noticias Disponiveis', value: stats.articles, icon: Newspaper, color: 'bg-sky-500' },

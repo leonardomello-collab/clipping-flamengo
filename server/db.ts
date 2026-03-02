@@ -1,11 +1,16 @@
-import { eq } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import {
+  InsertUser, users,
+  emailGroups, InsertEmailGroup,
+  groupMembers, InsertGroupMember,
+  schedules, InsertSchedule,
+  sendHistory, InsertSendHistory,
+} from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -17,6 +22,8 @@ export async function getDb() {
   }
   return _db;
 }
+
+// ─── Users ───────────────────────────────────────────────────────────
 
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
@@ -85,8 +92,103 @@ export async function getUserByOpenId(openId: string) {
   }
 
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// ─── Email Groups ────────────────────────────────────────────────────
+
+export async function getEmailGroups(userId: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(emailGroups).where(eq(emailGroups.userId, userId));
+}
+
+export async function createEmailGroup(data: InsertEmailGroup) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(emailGroups).values(data);
+  return { id: result[0].insertId, ...data };
+}
+
+export async function deleteEmailGroup(id: number, userId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  // Delete members first
+  await db.delete(groupMembers).where(eq(groupMembers.groupId, id));
+  await db.delete(emailGroups).where(and(eq(emailGroups.id, id), eq(emailGroups.userId, userId)));
+}
+
+// ─── Group Members ───────────────────────────────────────────────────
+
+export async function getGroupMembers(groupId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(groupMembers).where(eq(groupMembers.groupId, groupId));
+}
+
+export async function addGroupMember(data: InsertGroupMember) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(groupMembers).values(data);
+  return { id: result[0].insertId, ...data };
+}
+
+export async function removeGroupMember(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(groupMembers).where(eq(groupMembers.id, id));
+}
+
+// ─── Schedules ───────────────────────────────────────────────────────
+
+export async function getSchedules(userId: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(schedules).where(eq(schedules.userId, userId));
+}
+
+export async function getAllActiveSchedules() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(schedules).where(eq(schedules.isActive, true));
+}
+
+export async function createSchedule(data: InsertSchedule) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(schedules).values(data);
+  return { id: result[0].insertId, ...data };
+}
+
+export async function updateScheduleActive(id: number, isActive: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(schedules).set({ isActive }).where(eq(schedules.id, id));
+}
+
+export async function updateScheduleLastSent(id: number, date: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(schedules).set({ lastSentAt: new Date(), lastSentDate: date }).where(eq(schedules.id, id));
+}
+
+export async function deleteSchedule(id: number, userId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.delete(schedules).where(and(eq(schedules.id, id), eq(schedules.userId, userId)));
+}
+
+// ─── Send History ────────────────────────────────────────────────────
+
+export async function getSendHistory(userId: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(sendHistory).where(eq(sendHistory.userId, userId)).orderBy(desc(sendHistory.sentAt));
+}
+
+export async function createSendHistory(data: InsertSendHistory) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const result = await db.insert(sendHistory).values(data);
+  return { id: result[0].insertId, ...data };
+}

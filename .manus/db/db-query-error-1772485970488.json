@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, schedule_time, group_id, is_active, last_sent_date, user_id FROM schedules;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, schedule_time, group_id, is_active, last_sent_date, user_id FROM schedules;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'schedule_time' in 'field list'"
+  ]
+}

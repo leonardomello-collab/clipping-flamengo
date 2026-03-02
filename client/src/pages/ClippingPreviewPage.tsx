@@ -1,8 +1,11 @@
 import { useEffect, useState, useRef } from 'react';
 import { Send, Eye, RefreshCw, CheckCircle, AlertCircle, Mail } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import type { TemplateStyles, ThemeGroup, EmailGroup, NewsArticle } from '../types';
+import { trpc } from '../lib/trpc';
+import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
+import { defaultStyles } from '../utils/defaultTemplate';
+import { renderClippingHTML } from '../utils/renderClipping';
+import { mockArticles } from '../utils/mockData';
 
 function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
   const map: Record<string, NewsArticle[]> = {};
@@ -22,46 +25,28 @@ function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
       articles: arts,
     }));
 }
-import { defaultStyles } from '../utils/defaultTemplate';
-import { renderClippingHTML } from '../utils/renderClipping';
 
 export default function ClippingPreviewPage() {
   const { user } = useAuth();
-  const [styles, setStyles] = useState<TemplateStyles>(defaultStyles);
-  const [groups, setGroups] = useState<EmailGroup[]>([]);
-  const [themeGroups, setThemeGroups] = useState<ThemeGroup[]>([]);
+  const userId = user?.id ?? 'demo-user-123';
+
+  const [styles] = useState<TemplateStyles>(defaultStyles);
+  const [themeGroups] = useState<ThemeGroup[]>(() => buildGroups(mockArticles));
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [subject, setSubject] = useState('Clipping de Noticias');
   const [testEmail, setTestEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [loading, setLoading] = useState(true);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  useEffect(() => {
-    async function load() {
-      if (!user) return;
+  // tRPC queries
+  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  const groups = groupsQuery.data ?? [];
 
-      try {
-        const [templateRes, groupsRes, articlesRes] = await Promise.all([
-          supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
-          supabase.from('email_groups').select('*').eq('user_id', user.id),
-          supabase.from('news').select('*').order('published_at', { ascending: false }),
-        ]);
+  // tRPC mutation for sending email
+  const sendEmailMut = trpc.email.send.useMutation();
 
-        if (templateRes.data) setStyles(templateRes.data.styles as TemplateStyles);
-        setGroups(groupsRes.data ?? []);
-
-        const articles: NewsArticle[] = articlesRes.data ?? [];
-        setThemeGroups(buildGroups(articles));
-      } catch (err) {
-        console.warn('Error loading data from Supabase:', err);
-      }
-      setLoading(false);
-    }
-    load();
-  }, [user]);
-
+  // Render preview in iframe
   useEffect(() => {
     const date = new Date().toLocaleDateString('pt-BR', {
       weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
@@ -84,171 +69,93 @@ export default function ClippingPreviewPage() {
     return renderClippingHTML(themeGroups, styles, date);
   };
 
-  // Helper to try recording send in history (non-blocking)
-  const tryRecordHistory = async (data: {
-    group_id: string | null;
-    template_id: string | null;
-    recipient_email: string;
-    status: string;
-  }) => {
-    try {
-      const { data: sendRecord, error } = await supabase
-        .from('history')
-        .insert({
-          ...data,
-          user_id: user?.id,
-        })
-        .select('id')
-        .single();
-      if (error) {
-        console.warn('Could not record in history:', error.message);
-        return null;
-      }
-      return sendRecord?.id ?? null;
-    } catch (err) {
-      console.warn('History recording failed:', err);
-      return null;
-    }
-  };
-
-  const tryUpdateHistory = async (id: string | null, updates: Record<string, any>) => {
-    if (!id) return;
-    try {
-      await supabase.from('history').update(updates).eq('id', id);
-    } catch (err) {
-      console.warn('History update failed:', err);
-    }
-  };
-
   const handleTestSend = async () => {
-    if (!testEmail.trim() || !user) return;
+    if (!testEmail.trim()) return;
     setSending(true);
     setSendResult(null);
 
     try {
       const html = getHTML();
-
-      // Try to record in history (non-blocking - don't stop if it fails)
-      const sendId = await tryRecordHistory({
-        group_id: null,
-        template_id: null,
-        recipient_email: testEmail,
-        status: 'sending',
+      const result = await sendEmailMut.mutateAsync({
+        to: [testEmail.trim()],
+        subject,
+        html,
+        userId,
+        sendType: 'test',
       });
 
-      const apiUrl = `/api/send-email`;
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          to: [testEmail.trim()],
-          subject,
-          html,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (res.ok && (data.success || data.sentCount > 0)) {
-        const details = data.sentCount
-          ? `Email enviado para ${data.sentCount} destinatario(s)!`
-          : 'Email de teste enviado com sucesso!';
-        const failDetails = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
-        setSendResult({ type: 'success', message: details + failDetails });
-        await tryUpdateHistory(sendId, {
-          status: 'sent',
-          sent_at: new Date().toISOString(),
-        });
+      if (result.success) {
+        const msg = `Email enviado para ${result.sentCount} destinatario(s)!`;
+        const failMsg = result.failedCount ? ` (${result.failedCount} falha(s))` : '';
+        setSendResult({ type: 'success', message: msg + failMsg });
       } else {
-        await tryUpdateHistory(sendId, { status: 'failed' });
-        const errorDetails = data.results
-          ?.filter((r: { status: string }) => r.status === 'failed')
-          .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)
+        const errorDetails = result.results
+          ?.filter((r) => r.status === 'failed')
+          .map((r) => `${r.email}: ${r.error}`)
           .join('; ');
-        setSendResult({ type: 'error', message: errorDetails || data.error || 'Falha ao enviar email' });
+        setSendResult({ type: 'error', message: errorDetails || 'Falha ao enviar email' });
       }
-    } catch {
-      setSendResult({ type: 'error', message: 'Erro de conexao. Verifique o servidor.' });
+    } catch (err: any) {
+      setSendResult({ type: 'error', message: err?.message || 'Erro de conexao. Verifique o servidor.' });
     }
 
     setSending(false);
   };
 
   const handleGroupSend = async () => {
-    if (!selectedGroupId || !user) return;
+    if (!selectedGroupId) return;
     setSending(true);
     setSendResult(null);
 
     try {
-      const { data: membersList } = await supabase
-        .from('email_group_contacts')
-        .select('email')
-        .eq('group_id', selectedGroupId);
+      // Get group members via tRPC
+      // We need to fetch members for the selected group
+      const groupId = Number(selectedGroupId);
+      const group = groups.find((g) => g.id === groupId);
+      const groupName = group?.name ?? 'Grupo';
 
-      const emails = (membersList ?? []).map((m) => m.email);
-      if (emails.length === 0) {
+      // Fetch members directly
+      const res = await fetch(`/api/trpc/members.list?batch=1&input=${encodeURIComponent(JSON.stringify({ 0: { json: { groupId } } }))}`, {
+        credentials: 'include',
+      });
+      const data = await res.json();
+      const members = data?.[0]?.result?.data?.json ?? [];
+
+      if (members.length === 0) {
         setSendResult({ type: 'error', message: 'O grupo selecionado nao tem membros.' });
         setSending(false);
         return;
       }
 
+      const emails = members.map((m: any) => m.email);
       const html = getHTML();
 
-      // Try to record in history (non-blocking)
-      const sendId = await tryRecordHistory({
-        template_id: null,
-        group_id: selectedGroupId,
-        recipient_email: emails[0],
-        status: 'sending',
+      const result = await sendEmailMut.mutateAsync({
+        to: emails,
+        subject,
+        html,
+        userId,
+        groupName,
+        sendType: 'manual',
       });
 
-      const apiUrl = `/api/send-email`;
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          to: emails,
-          subject,
-          html,
-        }),
-      });
-
-      const data = await res.json();
-
-      if (res.ok && (data.success || data.sentCount > 0)) {
-        const msg = `Clipping enviado para ${data.sentCount} destinatario(s)!`;
-        const failMsg = data.failedCount ? ` (${data.failedCount} falha(s))` : '';
+      if (result.success) {
+        const msg = `Clipping enviado para ${result.sentCount} destinatario(s)!`;
+        const failMsg = result.failedCount ? ` (${result.failedCount} falha(s))` : '';
         setSendResult({ type: 'success', message: msg + failMsg });
-        await tryUpdateHistory(sendId, {
-          status: 'sent',
-          sent_at: new Date().toISOString(),
-        });
       } else {
-        await tryUpdateHistory(sendId, { status: 'failed' });
-        const errorDetails = data.results
-          ?.filter((r: { status: string }) => r.status === 'failed')
-          .map((r: { email: string; error: string }) => `${r.email}: ${r.error}`)
+        const errorDetails = result.results
+          ?.filter((r) => r.status === 'failed')
+          .map((r) => `${r.email}: ${r.error}`)
           .join('; ');
-        setSendResult({ type: 'error', message: errorDetails || data.error || 'Falha ao enviar' });
+        setSendResult({ type: 'error', message: errorDetails || 'Falha ao enviar' });
       }
-    } catch {
-      setSendResult({ type: 'error', message: 'Erro de conexao.' });
+    } catch (err: any) {
+      setSendResult({ type: 'error', message: err?.message || 'Erro de conexao.' });
     }
 
     setSending(false);
   };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <RefreshCw size={24} className="animate-spin text-sky-500" />
-      </div>
-    );
-  }
 
   return (
     <div>

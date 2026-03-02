@@ -1,17 +1,10 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, boolean, json } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
  */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
@@ -25,4 +18,69 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * Email groups for organizing recipients
+ */
+export const emailGroups = mysqlTable("email_groups", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  userId: varchar("userId", { length: 128 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type EmailGroup = typeof emailGroups.$inferSelect;
+export type InsertEmailGroup = typeof emailGroups.$inferInsert;
+
+/**
+ * Members of email groups
+ */
+export const groupMembers = mysqlTable("group_members", {
+  id: int("id").autoincrement().primaryKey(),
+  groupId: int("groupId").notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type GroupMember = typeof groupMembers.$inferSelect;
+export type InsertGroupMember = typeof groupMembers.$inferInsert;
+
+/**
+ * Scheduled sends - daily automatic email dispatches
+ */
+export const schedules = mysqlTable("schedules", {
+  id: int("id").autoincrement().primaryKey(),
+  scheduleTime: varchar("scheduleTime", { length: 5 }).notNull(), // HH:mm format
+  groupId: int("groupId").notNull(),
+  templateId: int("templateId"),
+  isActive: boolean("isActive").default(true).notNull(),
+  lastSentAt: timestamp("lastSentAt"),
+  lastSentDate: varchar("lastSentDate", { length: 10 }), // YYYY-MM-DD to track daily sends
+  userId: varchar("userId", { length: 128 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type Schedule = typeof schedules.$inferSelect;
+export type InsertSchedule = typeof schedules.$inferInsert;
+
+/**
+ * Send history - log of all email sends (manual and scheduled)
+ */
+export const sendHistory = mysqlTable("send_history", {
+  id: int("id").autoincrement().primaryKey(),
+  subject: varchar("subject", { length: 500 }).notNull(),
+  recipientCount: int("recipientCount").notNull(),
+  successCount: int("successCount").default(0).notNull(),
+  failedCount: int("failedCount").default(0).notNull(),
+  groupName: varchar("groupName", { length: 255 }),
+  scheduleId: int("scheduleId"),
+  sendType: mysqlEnum("sendType", ["manual", "scheduled", "test"]).default("manual").notNull(),
+  status: mysqlEnum("status", ["success", "partial", "failed"]).default("success").notNull(),
+  details: json("details"), // JSON with per-recipient results
+  userId: varchar("userId", { length: 128 }).notNull(),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+});
+
+export type SendHistory = typeof sendHistory.$inferSelect;
+export type InsertSendHistory = typeof sendHistory.$inferInsert;
