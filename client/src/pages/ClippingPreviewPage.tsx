@@ -109,18 +109,16 @@ export default function ClippingPreviewPage() {
 
       const sendId = sendRecord.id;
 
-      const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-clipping`;
+      const apiUrl = `http://localhost:3001/api/send-email`;
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           to: [testEmail.trim()],
           subject,
           html,
-          sendId,
         }),
       });
 
@@ -192,18 +190,16 @@ export default function ClippingPreviewPage() {
 
       const sendId = sendRecord.id;
 
-      const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/send-clipping`;
+      const apiUrl = `http://localhost:3001/api/send-email`;
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           to: emails,
           subject,
           html,
-          sendId,
         }),
       });
 
