@@ -23,3 +23,4 @@
 - [x] Testar fluxo completo: criar agendamento → disparo automático → registro no histórico
 - [x] Escrever 23 testes vitest cobrindo email, groups, members, schedules, history
 - [x] Usar notícias reais do BigQuery no Preview & Envio e no scheduler (em vez de dados mock)
+- [x] Implementar sincronização automática BigQuery → Supabase a cada 15 minutos no backend

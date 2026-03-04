@@ -10,7 +10,8 @@ import {
   getSchedules, createSchedule, updateScheduleActive, deleteSchedule,
   getSendHistory, createSendHistory,
 } from "./db";
-import { fetchNewsFromSupabase, syncNewsFromBigQuery } from "./supabaseNews";
+import { fetchNewsFromSupabase } from "./supabaseNews";
+import { syncBigQueryToSupabase } from "./bigquerySync";
 
 // Configurar transporter do Nodemailer
 const transporter = nodemailer.createTransport({
@@ -39,7 +40,7 @@ export const appRouter = router({
     }),
 
     sync: publicProcedure.mutation(async () => {
-      return syncNewsFromBigQuery();
+      return syncBigQueryToSupabase();
     }),
   }),
 

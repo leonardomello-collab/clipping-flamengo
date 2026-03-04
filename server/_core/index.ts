@@ -5,6 +5,7 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { startScheduler } from "../scheduler";
+import { startBigQuerySyncJob } from "../bigquerySync";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -108,6 +109,8 @@ async function startServer() {
     console.log(`Server running on http://localhost:${port}/`);
     // Start the email scheduler cron job
     startScheduler();
+    // Start the BigQuery → Supabase sync job (every 15 minutes)
+    startBigQuerySyncJob();
   });
 }
 

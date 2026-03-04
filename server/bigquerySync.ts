@@ -1,0 +1,326 @@
+/**
+ * BigQuery → Supabase News Sync
+ *
+ * Busca notícias da tabela `flamengo-tv-459015.noticias.noticias_filtradas` no BigQuery,
+ * classifica por tema e faz upsert na tabela `news` do Supabase.
+ *
+ * Roda a cada 15 minutos via setInterval no startScheduler().
+ */
+import { importPKCS8, SignJWT } from "jose";
+import { createClient } from "@supabase/supabase-js";
+import { ENV } from "./_core/env";
+import * as fs from "fs";
+import * as path from "path";
+
+const PROJECT_ID = "flamengo-tv-459015";
+const DATASET_ID = "noticias";
+const TABLE_ID = "noticias_filtradas";
+
+// ─── Load Service Account ────────────────────────────────────────────
+
+function loadServiceAccount(): Record<string, string> | null {
+  // Try env var first
+  const envJson = process.env.BIGQUERY_SERVICE_ACCOUNT;
+  if (envJson) {
+    try { return JSON.parse(envJson); } catch { /* ignore */ }
+  }
+
+  // Try file in project root
+  const filePath = path.resolve(process.cwd(), "flamengo-tv-service-account.json");
+  if (fs.existsSync(filePath)) {
+    try {
+      return JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    } catch { /* ignore */ }
+  }
+
+  return null;
+}
+
+// ─── Google OAuth2 JWT Token ─────────────────────────────────────────
+
+async function getGoogleAccessToken(sa: Record<string, string>): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+
+  const privateKey = await importPKCS8(sa.private_key, "RS256");
+
+  const jwt = await new SignJWT({
+    iss: sa.client_email,
+    sub: sa.client_email,
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+    scope: "https://www.googleapis.com/auth/bigquery.readonly",
+  })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT", kid: sa.private_key_id })
+    .sign(privateKey);
+
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: jwt,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Failed to get Google access token: ${err}`);
+  }
+
+  const data = await res.json();
+  return data.access_token as string;
+}
+
+// ─── BigQuery Query ──────────────────────────────────────────────────
+
+async function queryBigQuery(accessToken: string): Promise<Record<string, string>[]> {
+  // First get schema to find the date field
+  const schemaRes = await fetch(
+    `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT_ID}/datasets/${DATASET_ID}/tables/${TABLE_ID}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  let orderByField = "1";
+  if (schemaRes.ok) {
+    const schemaData = await schemaRes.json();
+    const fields: string[] = (schemaData.schema?.fields ?? []).map((f: { name: string }) => f.name);
+    const dateField = fields.find((f) =>
+      ["published_at", "pubilished", "pubilished_at", "data_publicacao", "data", "date"].includes(f.toLowerCase())
+    );
+    if (dateField) orderByField = dateField;
+  }
+
+  const query = `SELECT * FROM \`${PROJECT_ID}.${DATASET_ID}.${TABLE_ID}\` ORDER BY ${orderByField} DESC LIMIT 200`;
+
+  const res = await fetch(
+    `https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT_ID}/queries`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query,
+        useLegacySql: false,
+        timeoutMs: 30000,
+        location: "US",
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`BigQuery query failed: ${err}`);
+  }
+
+  const data = await res.json();
+
+  if (!data.schema || !data.rows) return [];
+
+  const fields: string[] = data.schema.fields.map((f: { name: string }) => f.name);
+
+  return data.rows.map((row: { f: { v: string }[] }) => {
+    const obj: Record<string, string> = {};
+    row.f.forEach((cell, i) => {
+      obj[fields[i]] = cell.v ?? "";
+    });
+    return obj;
+  });
+}
+
+// ─── Article Classification ──────────────────────────────────────────
+
+const COMPETITIONS: { pattern: RegExp; name: string }[] = [
+  { pattern: /copa do brasil/i, name: "Copa do Brasil" },
+  { pattern: /libertadores/i, name: "Libertadores" },
+  { pattern: /supercopa|recopa/i, name: "Supercopa & Recopa" },
+  { pattern: /campeonato carioca|carioca 20\d\d/i, name: "Campeonato Carioca" },
+  { pattern: /brasileiro[aã]o|campeonato brasileiro/i, name: "Brasileirão" },
+  { pattern: /copa am[eé]rica/i, name: "Copa América" },
+  { pattern: /sele[cç][aã]o (brasileira|do brasil)/i, name: "Seleção Brasileira" },
+  { pattern: /copa do mundo/i, name: "Copa do Mundo" },
+];
+
+const TOPICS: { pattern: RegExp; name: string }[] = [
+  { pattern: /torcida.{0,40}(protesto|cobran[cç]|revolta|vaiar|cercar|localiz|polêm|invad)/i, name: "Pressão da Torcida" },
+  { pattern: /(protesto|cobran[cç]|revolta|vaiar|invad).{0,40}torcida/i, name: "Pressão da Torcida" },
+  { pattern: /les[aã]o|contundido|departamento m[eé]dico|machucado|cirurgia|fratura/i, name: "Lesões & Saúde" },
+  { pattern: /(renova[cç][aã]o|rescis[aã]o|proposta|negocia[cç][aã]o|transfer[eê]ncia|interesse.{0,25}(clube|time|ingl|franc|alem)|saída).{0,30}(contrato|clube|time)/i, name: "Mercado de Transferências" },
+  { pattern: /mercado.{0,20}(transfer|contrat)/i, name: "Mercado de Transferências" },
+  { pattern: /escala[cç][aã]o|convoca[cç][aã]o|time (titular|base)|sistema de jogo|forma[cç][aã]o t[aá]tica/i, name: "Escalação & Tática" },
+  { pattern: /demit|demiss[aã]o|sa[ií]da.{0,20}(t[eé]cnico|treinador|dirigente|presidente)/i, name: "Mudança na Comissão" },
+  { pattern: /salário|financeiro|patrocínio|d[ií]vida|arrecada[cç][aã]o|receita/i, name: "Gestão & Finanças" },
+  { pattern: /polêmica|briga|confus[aã]o|discuss[aã]o|atrit[oa]/i, name: "Polêmicas" },
+];
+
+const KEY_PLAYERS = [
+  "Pedro", "Gabigol", "Arrascaeta", "Carrascal", "Plata",
+  "Everton Cebolinha", "David Luiz", "Léo Ortiz", "Fabrício Bruno",
+  "Rossi", "Lorran", "Matheus Gonçalves", "Gérson", "Pulgar",
+  "Filipe Luís", "Wesley", "Michael", "Bruno Henrique",
+];
+
+function classifyArticle(title: string, conteudo: string): string {
+  const titleLower = title.toLowerCase();
+  const allText = `${title} ${conteudo}`.toLowerCase();
+
+  for (const comp of COMPETITIONS) {
+    if (comp.pattern.test(titleLower)) return comp.name;
+  }
+
+  const mentionedInTitle = KEY_PLAYERS.filter((p) =>
+    new RegExp(`\\b${p.split(" ")[0]}\\b`, "i").test(title)
+  );
+
+  for (const topic of TOPICS) {
+    if (topic.pattern.test(titleLower)) {
+      if (mentionedInTitle.length >= 1 && mentionedInTitle.length <= 2) {
+        const playerTag = mentionedInTitle.slice(0, 2).map((p) => p.split(" ")[0]).join(" & ");
+        if (topic.name !== "Pressão da Torcida") {
+          return `${playerTag}: ${topic.name.split(" ")[0]}`;
+        }
+      }
+      return topic.name;
+    }
+  }
+
+  if (mentionedInTitle.length === 1) return mentionedInTitle[0];
+  if (mentionedInTitle.length === 2) {
+    return `${mentionedInTitle[0].split(" ")[0]} & ${mentionedInTitle[1].split(" ")[0]}`;
+  }
+
+  for (const comp of COMPETITIONS) {
+    if (comp.pattern.test(allText)) return comp.name;
+  }
+
+  for (const topic of TOPICS) {
+    if (topic.pattern.test(allText)) return topic.name;
+  }
+
+  const mentionedInContent = KEY_PLAYERS.filter((p) =>
+    new RegExp(`\\b${p.split(" ")[0]}\\b`, "i").test(allText)
+  );
+  if (mentionedInContent.length === 1) return mentionedInContent[0];
+
+  return "Outros Destaques";
+}
+
+function safeDate(val: string | undefined): string {
+  if (!val) return new Date().toISOString();
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+function mapRowToArticle(row: Record<string, string>) {
+  const rawDate = row.published_at || row.pubilished || row.pubilished_at || row.data_publicacao || row.date || "";
+  const title = row.title ?? row.titulo ?? "";
+  const conteudo = row.conteudo ?? row.content ?? row.descricao ?? "";
+
+  return {
+    title,
+    url: row.link ?? row.url ?? "",
+    source: row.source ?? row.fonte ?? "",
+    published_at: safeDate(rawDate),
+    description: conteudo,
+    // Extended fields stored in description for now
+    _theme: classifyArticle(title, conteudo),
+    _risco_crise: row.risco_crise ?? row.risk ?? "baixo",
+    _image: row.image ?? row.imagem ?? "",
+  };
+}
+
+// ─── Supabase Upsert ─────────────────────────────────────────────────
+
+async function upsertToSupabase(articles: ReturnType<typeof mapRowToArticle>[]): Promise<number> {
+  if (!ENV.supabaseUrl || ENV.supabaseUrl.includes("example")) {
+    throw new Error("Supabase não configurado");
+  }
+
+  // Use service_role key to bypass RLS for server-side writes
+  const supabaseKey = ENV.supabaseServiceRoleKey || ENV.supabaseAnonKey;
+  const supabase = createClient(ENV.supabaseUrl, supabaseKey);
+
+  // Delete all existing news and re-insert fresh data
+  await supabase.from("news").delete().neq("id", "00000000-0000-0000-0000-000000000000");
+
+  const rows = articles.map(({ _theme, _risco_crise, _image, ...rest }) => rest);
+
+  const { error } = await supabase.from("news").insert(rows);
+
+  if (error) throw new Error(`Supabase insert error: ${error.message}`);
+
+  return articles.length;
+}
+
+// ─── Main Sync Function ──────────────────────────────────────────────
+
+export async function syncBigQueryToSupabase(): Promise<{ success: boolean; synced: number; message: string }> {
+  const sa = loadServiceAccount();
+  if (!sa) {
+    return { success: false, synced: 0, message: "Service account não encontrado" };
+  }
+
+  try {
+    console.log("[BigQuerySync] Iniciando sincronização...");
+
+    const accessToken = await getGoogleAccessToken(sa);
+    const rows = await queryBigQuery(accessToken);
+
+    if (rows.length === 0) {
+      console.log("[BigQuerySync] Nenhuma notícia encontrada no BigQuery");
+      return { success: true, synced: 0, message: "Nenhuma notícia encontrada no BigQuery" };
+    }
+
+    const articles = rows.map(mapRowToArticle).filter((a) => a.title.length > 0);
+    const synced = await upsertToSupabase(articles);
+
+    const themes = [...new Set(rows.map((r) => {
+      const title = r.title ?? r.titulo ?? "";
+      const conteudo = r.conteudo ?? r.content ?? r.descricao ?? "";
+      return classifyArticle(title, conteudo);
+    }))];
+
+    const message = `${synced} notícias sincronizadas em ${themes.length} temas`;
+    console.log(`[BigQuerySync] ✅ ${message}`);
+
+    return { success: true, synced, message };
+  } catch (err: any) {
+    const message = err.message ?? "Erro desconhecido";
+    console.error(`[BigQuerySync] ❌ Erro: ${message}`);
+    return { success: false, synced: 0, message };
+  }
+}
+
+// ─── Auto Sync Job ───────────────────────────────────────────────────
+
+let syncInterval: ReturnType<typeof setInterval> | null = null;
+
+export function startBigQuerySyncJob() {
+  if (syncInterval) clearInterval(syncInterval);
+
+  const INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+
+  console.log("🔄 BigQuery sync job iniciado - sincronizando a cada 15 minutos");
+
+  // Run immediately on start
+  syncBigQueryToSupabase().catch((err) =>
+    console.error("[BigQuerySync] Erro na sincronização inicial:", err)
+  );
+
+  // Then every 15 minutes
+  syncInterval = setInterval(() => {
+    syncBigQueryToSupabase().catch((err) =>
+      console.error("[BigQuerySync] Erro na sincronização periódica:", err)
+    );
+  }, INTERVAL_MS);
+}
+
+export function stopBigQuerySyncJob() {
+  if (syncInterval) {
+    clearInterval(syncInterval);
+    syncInterval = null;
+    console.log("🔄 BigQuery sync job parado");
+  }
+}
