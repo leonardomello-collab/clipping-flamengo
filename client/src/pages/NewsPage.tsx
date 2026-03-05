@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Newspaper, AlertTriangle, Clock, ExternalLink, RefreshCw, Database } from 'lucide-react';
+import { Newspaper, Clock, ExternalLink, RefreshCw, Database } from 'lucide-react';
 import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
 
@@ -50,14 +50,6 @@ export default function NewsPage() {
       setSyncMessage({ type: 'error', text: err instanceof Error ? err.message : 'Erro de rede' });
     }
     setTimeout(() => setSyncMessage(null), 5000);
-  };
-
-  const riskColor = (risk: string) => {
-    switch (risk) {
-      case 'alto': return 'bg-red-100 text-red-700 border-red-200';
-      case 'medio': return 'bg-amber-100 text-amber-700 border-amber-200';
-      default: return 'bg-green-100 text-green-700 border-green-200';
-    }
   };
 
   if (newsQuery.isLoading) {
@@ -181,10 +173,7 @@ export default function NewsPage() {
                               {article.source && (
                                 <span className="text-xs text-slate-400">{article.source}</span>
                               )}
-                              <span className={`text-xs px-2 py-0.5 rounded-full border font-medium flex items-center gap-1 ${riskColor(article.risco_crise)}`}>
-                                {article.risco_crise === 'alto' && <AlertTriangle size={10} />}
-                                {article.risco_crise}
-                              </span>
+
                             </div>
                           </div>
                         </div>

@@ -6,7 +6,6 @@ export interface NewsArticle {
   published_at: string;
   image: string;
   conteudo: string;
-  risco_crise: string;
   theme: string;
   created_at: string;
 }

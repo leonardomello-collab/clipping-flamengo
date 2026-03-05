@@ -224,10 +224,8 @@ function mapRowToArticle(row: Record<string, string>) {
     source: row.source ?? row.fonte ?? "",
     published_at: safeDate(rawDate),
     description: conteudo,
-    // Extended fields stored in description for now
+    image_url: row.image ?? row.imagem ?? "",
     _theme: classifyArticle(title, conteudo),
-    _risco_crise: row.risco_crise ?? row.risk ?? "baixo",
-    _image: row.image ?? row.imagem ?? "",
   };
 }
 
@@ -245,7 +243,7 @@ async function upsertToSupabase(articles: ReturnType<typeof mapRowToArticle>[]):
   // Delete all existing news and re-insert fresh data
   await supabase.from("news").delete().neq("id", "00000000-0000-0000-0000-000000000000");
 
-  const rows = articles.map(({ _theme, _risco_crise, _image, ...rest }) => rest);
+  const rows = articles.map(({ _theme, ...rest }) => ({ ...rest, theme: _theme }));
 
   const { error } = await supabase.from("news").insert(rows);
 

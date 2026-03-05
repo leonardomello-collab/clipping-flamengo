@@ -24,3 +24,5 @@
 - [x] Escrever 23 testes vitest cobrindo email, groups, members, schedules, history
 - [x] Usar notícias reais do BigQuery no Preview & Envio e no scheduler (em vez de dados mock)
 - [x] Implementar sincronização automática BigQuery → Supabase a cada 15 minutos no backend
+- [x] Incluir imagens das notícias vindas do BigQuery no preview e no email
+- [x] Remover categorizações de risco (alta/baixa/média) de todas as views

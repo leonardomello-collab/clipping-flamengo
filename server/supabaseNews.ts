@@ -3,10 +3,10 @@
  * Mapeia os campos reais do Supabase para a interface NewsArticle do frontend
  *
  * Campos reais do Supabase:
- *   id, title, description, url, source, published_at, created_at, updated_at
+ *   id, title, description, url, source, published_at, image_url, created_at, updated_at
  *
  * Campos do frontend (NewsArticle):
- *   id, title, link, source, published_at, image, conteudo, risco_crise, theme, created_at
+ *   id, title, link, source, published_at, image, conteudo, theme, created_at
  */
 import { createClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
@@ -20,7 +20,6 @@ export interface MappedNewsArticle {
   published_at: string;
   image: string;
   conteudo: string;
-  risco_crise: string;
   theme: string;
   created_at: string;
 }
@@ -33,6 +32,8 @@ interface SupabaseNewsRow {
   url: string;
   source: string;
   published_at: string;
+  image_url: string | null;
+  theme: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -54,10 +55,9 @@ function mapRow(row: SupabaseNewsRow): MappedNewsArticle {
     link: row.url,
     source: row.source,
     published_at: row.published_at,
-    image: "", // Supabase não tem campo de imagem
+    image: row.image_url ?? "",
     conteudo: row.description ?? "",
-    risco_crise: "baixo", // Supabase não tem campo de risco; padrão "baixo"
-    theme: "Geral", // Supabase não tem campo de tema; padrão "Geral"
+    theme: row.theme ?? "Outros Destaques", // tema classificado pelo bigquerySync
     created_at: row.created_at,
   };
 }
@@ -89,27 +89,8 @@ export async function fetchNewsFromSupabase(): Promise<MappedNewsArticle[]> {
 }
 
 export async function syncNewsFromBigQuery(): Promise<{ success: boolean; message: string }> {
-  const client = getSupabaseClient();
-  if (!client) {
-    return { success: false, message: "Supabase não configurado" };
-  }
-
-  try {
-    const res = await fetch(`${ENV.supabaseUrl}/functions/v1/sync-bigquery`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${ENV.supabaseAnonKey}`,
-        "Content-Type": "application/json",
-      },
-    });
-
-    const json = await res.json();
-    if (!res.ok || json.error) {
-      return { success: false, message: json.error ?? "Erro ao sincronizar" };
-    }
-
-    return { success: true, message: json.message ?? "Sincronizado com sucesso" };
-  } catch (err: any) {
-    return { success: false, message: err.message ?? "Erro de rede" };
-  }
+  // Delegate to the real BigQuery sync
+  const { syncBigQueryToSupabase } = await import("./bigquerySync");
+  const result = await syncBigQueryToSupabase();
+  return { success: result.success, message: result.message };
 }

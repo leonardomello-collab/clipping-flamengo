@@ -90,6 +90,9 @@ function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: 
               ${group.articles.map((article) => `
                 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;">
                   <tr>
+                    ${article.image ? `<td width="100" style="vertical-align:top;padding-right:12px;">
+                      <img src="${article.image}" width="100" height="70" style="border-radius:6px;object-fit:cover;display:block;" alt="" />
+                    </td>` : ''}
                     <td style="vertical-align:top;">
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
