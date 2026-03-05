@@ -9,6 +9,7 @@
 import { importPKCS8, SignJWT } from "jose";
 import { createClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
+import { classifyArticlesWithAI } from "./newsClassifier";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -271,16 +272,37 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
       return { success: true, synced: 0, message: "Nenhuma notícia encontrada no BigQuery" };
     }
 
-    const articles = rows.map(mapRowToArticle).filter((a) => a.title.length > 0);
+    const rawArticles = rows.map(mapRowToArticle).filter((a) => a.title.length > 0);
+
+    // Use AI to classify articles if OpenAI key is available
+    let themeMap: Map<string, string> | null = null;
+    if (ENV.openaiApiKey) {
+      console.log(`[BigQuerySync] Classificando ${rawArticles.length} notícias com ChatGPT...`);
+      try {
+        const inputForAI = rawArticles.map((a, i) => ({
+          id: String(i),
+          title: a.title,
+          description: a.description,
+        }));
+        themeMap = await classifyArticlesWithAI(inputForAI);
+        console.log(`[BigQuerySync] Classificação IA concluída`);
+      } catch (err: any) {
+        console.error(`[BigQuerySync] Erro na classificação IA, usando fallback: ${err.message}`);
+      }
+    }
+
+    // Apply AI themes or fallback to regex-based classification
+    const articles = rawArticles.map((a, i) => ({
+      ...a,
+      _theme: themeMap?.get(String(i)) ?? a._theme,
+    }));
+
     const synced = await upsertToSupabase(articles);
 
-    const themes = [...new Set(rows.map((r) => {
-      const title = r.title ?? r.titulo ?? "";
-      const conteudo = r.conteudo ?? r.content ?? r.descricao ?? "";
-      return classifyArticle(title, conteudo);
-    }))];
+    const themes = [...new Set(articles.map((a) => a._theme))];
 
-    const message = `${synced} notícias sincronizadas em ${themes.length} temas`;
+    const method = themeMap ? "IA" : "regex";
+    const message = `${synced} notícias sincronizadas em ${themes.length} temas (${method})`;
     console.log(`[BigQuerySync] ✅ ${message}`);
 
     return { success: true, synced, message };

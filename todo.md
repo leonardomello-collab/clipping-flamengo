@@ -26,3 +26,5 @@
 - [x] Implementar sincronização automática BigQuery → Supabase a cada 15 minutos no backend
 - [x] Incluir imagens das notícias vindas do BigQuery no preview e no email
 - [x] Remover categorizações de risco (alta/baixa/média) de todas as views
+- [x] Integrar ChatGPT (gpt-4o-mini) para categorizar notícias inteligentemente no sync BigQuery
+- [x] Separar notícias não relacionadas ao Flamengo em categoria "Outros Assuntos"
