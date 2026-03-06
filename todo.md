@@ -37,3 +37,5 @@
 - [x] Corrigir horário das notícias para refletir o fuso horário correto do BigQuery
 - [x] Gerar subtítulo/descritivo de cada categoria via ChatGPT (resumo editorial das notícias do grupo)
 - [x] Reverter conversão de fuso horário: BigQuery já está no fuso correto, não converter para America/Sao_Paulo
+- [x] Corrigir horário: exibir exatamente o valor do BigQuery sem conversão de fuso
+- [x] Corrigir subtítulo: gerar resumo real de 4 linhas via ChatGPT (não concatenação de títulos)

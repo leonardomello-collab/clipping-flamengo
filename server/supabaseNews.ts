@@ -10,6 +10,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
+import { formatPublishedAt } from "./bigquerySync";
 
 // Interface que o frontend espera
 export interface MappedNewsArticle {
@@ -54,10 +55,11 @@ function mapRow(row: SupabaseNewsRow): MappedNewsArticle {
     title: row.title,
     link: row.url,
     source: row.source,
-    published_at: row.published_at,
+    // Formatar no servidor usando UTC puro para evitar conversão de fuso no browser
+    published_at: formatPublishedAt(row.published_at),
     image: row.image_url ?? "",
     conteudo: row.description ?? "",
-    theme: row.theme ?? "Outros Destaques", // tema classificado pelo bigquerySync
+    theme: row.theme ?? "Outros Destaques",
     created_at: row.created_at,
   };
 }

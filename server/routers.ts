@@ -61,7 +61,7 @@ export const appRouter = router({
         ).join('\n\n');
 
         const systemMsg = `Você é um editor de clipping executivo do Flamengo.
-Para cada categoria listada, escreva UM parágrafo curto (máximo 2 frases, até 180 caracteres) resumindo o que está acontecendo naquele tema, com base nos títulos das notícias.
+Para cada categoria listada, escreva UM parágrafo curto (máximo 4 linhas, até 300 caracteres) resumindo o que está acontecendo naquele tema, com base nos títulos das notícias. Seja direto e informativo, como um editor de jornal. Não liste as manchetes — escreva um resumo narrativo.
 Responda APENAS com JSON válido no formato:
 {"summaries":[{"theme":"Nome da Categoria","summary":"Texto do resumo"}]}`;
 

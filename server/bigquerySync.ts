@@ -208,14 +208,17 @@ function classifyArticle(title: string, conteudo: string): string {
   return "Outros Destaques";
 }
 
+/**
+ * Converte o timestamp do BigQuery para uma string ISO UTC.
+ * O BigQuery retorna timestamps UNIX em segundos (ex: "1.772810387E9").
+ * O valor é armazenado como ISO UTC para preservar o horário original.
+ */
 function safeDate(val: string | undefined): string {
   if (!val) return new Date().toISOString();
 
   // BigQuery retorna timestamps UNIX em segundos (ex: "1.772810387E9" ou "1772810387")
-  // Detectar se é um número (inteiro ou notação científica)
   const asFloat = parseFloat(val);
   if (!isNaN(asFloat) && /^[\d.eE+\-]+$/.test(val.trim())) {
-    // Valor em segundos → converter para milissegundos
     const d = new Date(asFloat * 1000);
     if (!isNaN(d.getTime())) return d.toISOString();
   }
@@ -223,6 +226,21 @@ function safeDate(val: string | undefined): string {
   // Tentar parse normal de string de data (ISO, RFC, etc.)
   const d = new Date(val);
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+/**
+ * Formata o timestamp ISO UTC para exibição como "dd/MM HH:mm" usando o horário UTC.
+ * Usado para garantir que o horário exibido seja exatamente o do BigQuery,
+ * sem nenhuma conversão de fuso pelo browser do usuário.
+ */
+export function formatPublishedAt(isoString: string): string {
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return isoString;
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const min = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${min}`;
 }
 
 function mapRowToArticle(row: Record<string, string>) {

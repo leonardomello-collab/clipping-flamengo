@@ -6,23 +6,57 @@ import type { TemplateStyles, ThemeGroup, NewsArticle, Page } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML } from '../utils/renderClipping';
 
+const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
+
+/**
+ * Formata o published_at usando UTC puro para evitar conversão de fuso no browser.
+ * Aceita ISO string ("2026-03-06T16:28:02+00:00") ou já formatado ("06/03 16:28").
+ */
+function formatPublishedAt(val: string): string {
+  if (!val) return val;
+  // Se já está no formato dd/MM HH:mm, retornar como está
+  if (/^\d{2}\/\d{2} \d{2}:\d{2}$/.test(val)) return val;
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return val;
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const min = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${min}`;
+}
+
 function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
+  // Deduplicar por ID
+  const seenIds = new Set<string>();
+  const unique = articles.filter(a => {
+    if (seenIds.has(a.id)) return false;
+    seenIds.add(a.id);
+    return true;
+  });
+  // Formatar o published_at usando UTC puro
+  const formatted = unique.map(a => ({ ...a, published_at: formatPublishedAt(a.published_at) }));
+
   const map: Record<string, NewsArticle[]> = {};
-  for (const a of articles) {
+  for (const a of formatted) {
     const t = a.theme || 'Outros Destaques';
     if (!map[t]) map[t] = [];
     map[t].push(a);
   }
-  return Object.entries(map)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([theme, arts]) => ({
-      theme,
-      headline: arts[0].title,
-      summary: arts.length > 1
-        ? `Mais ${arts.length - 1} matéria${arts.length > 2 ? 's' : ''} sobre este assunto.`
-        : arts[0].source,
-      articles: arts,
-    }));
+  const entries = Object.entries(map);
+  const mainEntries = entries.filter(([t]) => !LOW_PRIORITY_THEMES.includes(t));
+  const lowEntries = entries.filter(([t]) => LOW_PRIORITY_THEMES.includes(t));
+  const sortByCount = (a: [string, NewsArticle[]], b: [string, NewsArticle[]]) => b[1].length - a[1].length;
+  mainEntries.sort(sortByCount);
+  lowEntries.sort(sortByCount);
+
+  return [...mainEntries, ...lowEntries].map(([theme, arts]) => ({
+    theme,
+    headline: theme,
+    summary: arts.length > 1
+      ? `${arts.length} matérias sobre este assunto.`
+      : arts[0].source,
+    articles: arts,
+  }));
 }
 
 interface StyleField {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Newspaper, Clock, ExternalLink, RefreshCw, Database } from 'lucide-react';
 import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
@@ -219,10 +219,7 @@ export default function NewsPage() {
                             <div className="flex items-center gap-3 mt-2 flex-wrap">
                               <span className="text-xs text-slate-400 flex items-center gap-1">
                                 <Clock size={12} />
-                                {new Date(article.published_at).toLocaleString('pt-BR', {
-                                  day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-                                  timeZone: 'UTC',
-                                })}
+                                {article.published_at}
                               </span>
                               {article.source && (
                                 <span className="text-xs text-slate-400">{article.source}</span>
