@@ -3,6 +3,17 @@ import { Newspaper, Clock, ExternalLink, RefreshCw, Database } from 'lucide-reac
 import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
 
+const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
+
+function buildGroupSummary(arts: NewsArticle[]): string {
+  if (arts.length === 1) {
+    return arts[0].conteudo?.substring(0, 120) || arts[0].source || '';
+  }
+  const titles = arts.map(a => a.title);
+  if (titles.length <= 3) return titles.join(' | ');
+  return titles.slice(0, 3).join(' | ') + ` e mais ${titles.length - 3} matéria${titles.length - 3 > 1 ? 's' : ''}.`;
+}
+
 function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
   // Deduplicar por ID antes de agrupar: cada notícia aparece apenas uma vez
   const seenIds = new Set<string>();
@@ -18,14 +29,20 @@ function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
     if (!themeMap[theme]) themeMap[theme] = [];
     themeMap[theme].push(article);
   }
-  return Object.entries(themeMap)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([theme, arts]) => ({
-      theme,
-      headline: `Destaques: ${theme}`,
-      summary: `${arts.length} ${arts.length === 1 ? 'noticia' : 'noticias'} sobre ${theme}.`,
-      articles: arts,
-    }));
+
+  const entries = Object.entries(themeMap);
+  const mainEntries = entries.filter(([t]) => !LOW_PRIORITY_THEMES.includes(t));
+  const lowEntries = entries.filter(([t]) => LOW_PRIORITY_THEMES.includes(t));
+  const sortByCount = (a: [string, NewsArticle[]], b: [string, NewsArticle[]]) => b[1].length - a[1].length;
+  mainEntries.sort(sortByCount);
+  lowEntries.sort(sortByCount);
+
+  return [...mainEntries, ...lowEntries].map(([theme, arts]) => ({
+    theme,
+    headline: theme,
+    summary: buildGroupSummary(arts),
+    articles: arts,
+  }));
 }
 
 export default function NewsPage() {
@@ -177,6 +194,7 @@ export default function NewsPage() {
                               <span className="text-xs text-slate-400 flex items-center gap-1">
                                 <Clock size={12} />
                                 {new Date(article.published_at).toLocaleString('pt-BR', {
+                                  timeZone: 'America/Sao_Paulo',
                                   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
                                 })}
                               </span>

@@ -18,7 +18,6 @@ export function renderClippingHTML(
           </tr>
           <tr>
             <td style="padding:${styles.spacing};background:#fff;">
-              <h3 style="margin:0 0 8px;font-size:17px;color:${styles.bodyTextColor};font-family:${styles.fontFamily};font-weight:700;">${group.headline}</h3>
               <p style="margin:0 0 16px;font-size:${styles.bodyFontSize};color:#64748b;font-family:${styles.fontFamily};line-height:1.5;">${group.summary}</p>
               ${group.articles
                 .map(
@@ -35,7 +34,7 @@ export function renderClippingHTML(
                     <td style="vertical-align:top;">
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
-                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                       </div>
                       ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
                     </td>

@@ -108,8 +108,14 @@ describe("bigquerySync module", () => {
 // ─── safeDate utility ────────────────────────────────────────────────
 
 describe("safeDate logic", () => {
+  // Replica a lógica real do bigquerySync.ts (incluindo suporte a Unix epoch em segundos)
   const safeDate = (val: string | undefined): string => {
     if (!val) return new Date().toISOString();
+    const asFloat = parseFloat(val);
+    if (!isNaN(asFloat) && /^[\d.eE+\-]+$/.test(val.trim())) {
+      const d = new Date(asFloat * 1000);
+      if (!isNaN(d.getTime())) return d.toISOString();
+    }
     const d = new Date(val);
     return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
   };
@@ -140,5 +146,16 @@ describe("safeDate logic", () => {
   it("should handle undefined", () => {
     const result = safeDate(undefined);
     expect(new Date(result).getTime()).not.toBeNaN();
+  });
+
+  it("should parse BigQuery Unix epoch in scientific notation (e.g. 1.772810387E9)", () => {
+    // 1772810387 seconds = 2026-03-06T15:19:47.000Z
+    const result = safeDate("1.772810387E9");
+    expect(result).toBe("2026-03-06T15:19:47.000Z");
+  });
+
+  it("should parse BigQuery Unix epoch as plain integer string", () => {
+    const result = safeDate("1772810387");
+    expect(result).toBe("2026-03-06T15:19:47.000Z");
   });
 });

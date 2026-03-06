@@ -210,6 +210,17 @@ function classifyArticle(title: string, conteudo: string): string {
 
 function safeDate(val: string | undefined): string {
   if (!val) return new Date().toISOString();
+
+  // BigQuery retorna timestamps UNIX em segundos (ex: "1.772810387E9" ou "1772810387")
+  // Detectar se é um número (inteiro ou notação científica)
+  const asFloat = parseFloat(val);
+  if (!isNaN(asFloat) && /^[\d.eE+\-]+$/.test(val.trim())) {
+    // Valor em segundos → converter para milissegundos
+    const d = new Date(asFloat * 1000);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+
+  // Tentar parse normal de string de data (ISO, RFC, etc.)
   const d = new Date(val);
   return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }

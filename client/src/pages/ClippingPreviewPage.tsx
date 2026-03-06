@@ -6,6 +6,21 @@ import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML } from '../utils/renderClipping';
 
+// Categorias de menor relevância que devem aparecer no final
+const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
+
+function buildGroupSummary(arts: NewsArticle[]): string {
+  if (arts.length === 1) {
+    return arts[0].conteudo?.substring(0, 120) || arts[0].source || '';
+  }
+  // Listar os títulos das notícias separados por ponto e vírgula
+  const titles = arts.map(a => a.title);
+  if (titles.length <= 3) {
+    return titles.join(' | ');
+  }
+  return titles.slice(0, 3).join(' | ') + ` e mais ${titles.length - 3} matéria${titles.length - 3 > 1 ? 's' : ''}.`;
+}
+
 function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
   // Deduplicar por ID: cada notícia aparece apenas uma vez
   const seenIds = new Set<string>();
@@ -21,16 +36,25 @@ function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
     if (!map[t]) map[t] = [];
     map[t].push(a);
   }
-  return Object.entries(map)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([theme, arts]) => ({
-      theme,
-      headline: arts[0].title,
-      summary: arts.length > 1
-        ? `Mais ${arts.length - 1} matéria${arts.length > 2 ? 's' : ''} sobre este assunto.`
-        : arts[0].source,
-      articles: arts,
-    }));
+
+  const entries = Object.entries(map);
+
+  // Separar categorias principais das de baixa prioridade
+  const mainEntries = entries.filter(([theme]) => !LOW_PRIORITY_THEMES.includes(theme));
+  const lowEntries = entries.filter(([theme]) => LOW_PRIORITY_THEMES.includes(theme));
+
+  // Ordenar cada grupo por quantidade (decrescente)
+  const sortByCount = (a: [string, NewsArticle[]], b: [string, NewsArticle[]]) => b[1].length - a[1].length;
+  mainEntries.sort(sortByCount);
+  lowEntries.sort(sortByCount);
+
+  // Categorias principais primeiro, baixa prioridade no final
+  return [...mainEntries, ...lowEntries].map(([theme, arts]) => ({
+    theme,
+    headline: theme,
+    summary: buildGroupSummary(arts),
+    articles: arts,
+  }));
 }
 
 export default function ClippingPreviewPage() {
