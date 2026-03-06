@@ -42,6 +42,72 @@ export const appRouter = router({
     sync: publicProcedure.mutation(async () => {
       return syncBigQueryToSupabase();
     }),
+
+    // Gera resumos editoriais de cada categoria via ChatGPT
+    generateSummaries: publicProcedure
+      .input(z.array(z.object({
+        theme: z.string(),
+        titles: z.array(z.string()),
+      })))
+      .mutation(async ({ input }) => {
+        const { ENV } = await import("./_core/env");
+        if (!ENV.openaiApiKey) {
+          // Fallback sem IA
+          return input.map(g => ({ theme: g.theme, summary: g.titles.join(' | ') }));
+        }
+
+        const prompt = input.map(g =>
+          `Categoria: ${g.theme}\nNotícias:\n${g.titles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
+        ).join('\n\n');
+
+        const systemMsg = `Você é um editor de clipping executivo do Flamengo.
+Para cada categoria listada, escreva UM parágrafo curto (máximo 2 frases, até 180 caracteres) resumindo o que está acontecendo naquele tema, com base nos títulos das notícias.
+Responda APENAS com JSON válido no formato:
+{"summaries":[{"theme":"Nome da Categoria","summary":"Texto do resumo"}]}`;
+
+        try {
+          const res = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${ENV.openaiApiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "gpt-5-mini",
+              messages: [
+                { role: "system", content: systemMsg },
+                { role: "user", content: prompt },
+              ],
+              max_completion_tokens: 4000,
+              response_format: { type: "json_object" },
+            }),
+          });
+
+          if (!res.ok) {
+            const err = await res.text();
+            console.error("[generateSummaries] OpenAI error:", err);
+            return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
+          }
+
+          const data = await res.json();
+          const content = data.choices?.[0]?.message?.content ?? "{}";
+          const parsed = JSON.parse(content) as { summaries?: { theme: string; summary: string }[] };
+
+          if (parsed.summaries && Array.isArray(parsed.summaries)) {
+            // Garantir que todas as categorias tenham resumo
+            const summaryMap = new Map(parsed.summaries.map(s => [s.theme, s.summary]));
+            return input.map(g => ({
+              theme: g.theme,
+              summary: summaryMap.get(g.theme) || g.titles.slice(0, 3).join(' | '),
+            }));
+          }
+
+          return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
+        } catch (err: any) {
+          console.error("[generateSummaries] Error:", err.message);
+          return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
+        }
+      }),
   }),
 
   // ─── Email Groups ────────────────────────────────────────────────

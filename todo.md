@@ -35,3 +35,5 @@
 - [x] Mover categoria "Outros Assuntos" para o final do email (menor relevância)
 - [x] Subtítulo de cada categoria deve ser um resumo geral das notícias da categoria (não o título da primeira notícia)
 - [x] Corrigir horário das notícias para refletir o fuso horário correto do BigQuery
+- [x] Gerar subtítulo/descritivo de cada categoria via ChatGPT (resumo editorial das notícias do grupo)
+- [x] Reverter conversão de fuso horário: BigQuery já está no fuso correto, não converter para America/Sao_Paulo

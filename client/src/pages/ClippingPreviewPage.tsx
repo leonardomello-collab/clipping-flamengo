@@ -80,12 +80,31 @@ export default function ClippingPreviewPage() {
   // tRPC mutation for sending email
   const sendEmailMut = trpc.email.send.useMutation();
 
-  // Build theme groups when news data arrives
+  // tRPC mutation for generating AI summaries
+  const generateSummariesMut = trpc.news.generateSummaries.useMutation();
+  const [summariesLoading, setSummariesLoading] = useState(false);
+
+  // Build theme groups when news data arrives, then generate AI summaries
   useEffect(() => {
-    if (newsQuery.data && newsQuery.data.length > 0) {
-      const grouped = buildGroups(newsQuery.data as NewsArticle[]);
-      setThemeGroups(grouped);
-    }
+    if (!newsQuery.data || newsQuery.data.length === 0) return;
+
+    const grouped = buildGroups(newsQuery.data as NewsArticle[]);
+    setThemeGroups(grouped);
+
+    // Generate AI summaries for each group
+    setSummariesLoading(true);
+    const input = grouped.map(g => ({ theme: g.theme, titles: g.articles.map(a => a.title) }));
+    generateSummariesMut.mutateAsync(input)
+      .then(summaries => {
+        const summaryMap = new Map(summaries.map(s => [s.theme, s.summary]));
+        setThemeGroups(prev => prev.map(g => ({
+          ...g,
+          summary: summaryMap.get(g.theme) ?? g.summary,
+        })));
+      })
+      .catch(err => console.error('[ClippingPreview] generateSummaries error:', err))
+      .finally(() => setSummariesLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newsQuery.data]);
 
   // Render preview in iframe
@@ -321,7 +340,15 @@ export default function ClippingPreviewPage() {
 
         <div className="col-span-8 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-            <p className="text-xs text-slate-500 font-medium">Preview do Clipping</p>
+            <p className="text-xs text-slate-500 font-medium flex items-center gap-2">
+              Preview do Clipping
+              {summariesLoading && (
+                <span className="flex items-center gap-1 text-sky-500">
+                  <RefreshCw size={11} className="animate-spin" />
+                  Gerando resumos...
+                </span>
+              )}
+            </p>
             <span className="text-xs text-slate-400">
               {new Date().toLocaleDateString('pt-BR')}
             </span>

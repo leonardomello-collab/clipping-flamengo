@@ -34,7 +34,7 @@ export function renderClippingHTML(
                     <td style="vertical-align:top;">
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
-                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                       </div>
                       ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
                     </td>

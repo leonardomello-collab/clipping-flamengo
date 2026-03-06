@@ -48,20 +48,38 @@ function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
 export default function NewsPage() {
   const [expandedTheme, setExpandedTheme] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [groups, setGroups] = useState<ThemeGroup[]>([]);
+  const [summariesLoading, setSummariesLoading] = useState(false);
 
   const newsQuery = trpc.news.list.useQuery(undefined, {
     staleTime: 2 * 60 * 1000,
   });
   const syncMutation = trpc.news.sync.useMutation();
+  const generateSummariesMut = trpc.news.generateSummaries.useMutation();
   const utils = trpc.useUtils();
 
-  const articles = (newsQuery.data ?? []) as NewsArticle[];
-  const groups = groupArticles(articles);
+  // Build groups and generate AI summaries when news data arrives
+  useEffect(() => {
+    const articles = (newsQuery.data ?? []) as NewsArticle[];
+    if (articles.length === 0) return;
 
-  // Auto-expand first theme
-  if (groups.length > 0 && !expandedTheme) {
-    setExpandedTheme(groups[0].theme);
-  }
+    const built = groupArticles(articles);
+    setGroups(built);
+    if (built.length > 0 && !expandedTheme) {
+      setExpandedTheme(built[0].theme);
+    }
+
+    setSummariesLoading(true);
+    const input = built.map(g => ({ theme: g.theme, titles: g.articles.map(a => a.title) }));
+    generateSummariesMut.mutateAsync(input)
+      .then(summaries => {
+        const summaryMap = new Map(summaries.map(s => [s.theme, s.summary]));
+        setGroups(prev => prev.map(g => ({ ...g, summary: summaryMap.get(g.theme) ?? g.summary })));
+      })
+      .catch(err => console.error('[NewsPage] generateSummaries error:', err))
+      .finally(() => setSummariesLoading(false));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newsQuery.data]);
 
   const syncFromBigQuery = async () => {
     setSyncMessage(null);
@@ -141,12 +159,20 @@ export default function NewsPage() {
                 className="w-full flex items-center justify-between p-5 hover:bg-slate-50 transition-colors"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-sky-100 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-sky-100 flex items-center justify-center flex-shrink-0">
                     <Newspaper size={18} className="text-sky-600" />
                   </div>
                   <div className="text-left">
                     <h2 className="font-semibold text-slate-800">{group.theme}</h2>
-                    <p className="text-xs text-slate-500">{group.articles.length} noticias</p>
+                    {summariesLoading ? (
+                      <p className="text-xs text-sky-400 flex items-center gap-1">
+                        <RefreshCw size={10} className="animate-spin" /> Gerando resumo...
+                      </p>
+                    ) : group.summary ? (
+                      <p className="text-xs text-slate-500 max-w-xl line-clamp-2">{group.summary}</p>
+                    ) : (
+                      <p className="text-xs text-slate-500">{group.articles.length} noticias</p>
+                    )}
                   </div>
                 </div>
                 <svg
@@ -194,8 +220,8 @@ export default function NewsPage() {
                               <span className="text-xs text-slate-400 flex items-center gap-1">
                                 <Clock size={12} />
                                 {new Date(article.published_at).toLocaleString('pt-BR', {
-                                  timeZone: 'America/Sao_Paulo',
                                   day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+                                  timeZone: 'UTC',
                                 })}
                               </span>
                               {article.source && (
