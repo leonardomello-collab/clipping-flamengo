@@ -47,12 +47,16 @@ export type GroupMember = typeof groupMembers.$inferSelect;
 export type InsertGroupMember = typeof groupMembers.$inferInsert;
 
 /**
- * Scheduled sends - daily automatic email dispatches
+ * Scheduled sends - automatic email dispatches
+ * Supports multiple days of week, multiple times, and multiple groups
  */
 export const schedules = mysqlTable("schedules", {
   id: int("id").autoincrement().primaryKey(),
-  scheduleTime: varchar("scheduleTime", { length: 5 }).notNull(), // HH:mm format
-  groupId: int("groupId").notNull(),
+  scheduleTime: varchar("scheduleTime", { length: 5 }).notNull(), // HH:mm format (primary, for backward compat)
+  scheduleTimes: json("scheduleTimes"), // string[] of HH:mm — multiple times per day
+  daysOfWeek: json("daysOfWeek"), // number[] 0=Sun,1=Mon,...,6=Sat — null means every day
+  groupId: int("groupId").notNull(), // primary group (backward compat)
+  groupIds: json("groupIds"), // number[] — multiple groups
   templateId: int("templateId"),
   isActive: boolean("isActive").default(true).notNull(),
   lastSentAt: timestamp("lastSentAt"),

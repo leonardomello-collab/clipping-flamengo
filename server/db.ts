@@ -171,6 +171,12 @@ export async function createSchedule(data: InsertSchedule) {
   return { id: result[0].insertId, ...data };
 }
 
+export async function updateSchedule(id: number, userId: string, data: Partial<InsertSchedule>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  await db.update(schedules).set(data).where(and(eq(schedules.id, id), eq(schedules.userId, userId)));
+}
+
 export async function updateScheduleActive(id: number, isActive: boolean) {
   const db = await getDb();
   if (!db) throw new Error("Database not available");

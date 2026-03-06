@@ -7,7 +7,7 @@ import nodemailer from "nodemailer";
 import {
   getEmailGroups, createEmailGroup, deleteEmailGroup,
   getGroupMembers, addGroupMember, removeGroupMember,
-  getSchedules, createSchedule, updateScheduleActive, deleteSchedule,
+  getSchedules, createSchedule, updateSchedule, updateScheduleActive, deleteSchedule,
   getSendHistory, createSendHistory,
   getAiCache,
 } from "./db";
@@ -128,17 +128,61 @@ export const appRouter = router({
     create: publicProcedure
       .input(z.object({
         scheduleTime: z.string().regex(/^\d{2}:\d{2}$/),
+        scheduleTimes: z.array(z.string().regex(/^\d{2}:\d{2}$/)).optional(),
+        daysOfWeek: z.array(z.number().min(0).max(6)).optional(), // 0=Dom, 1=Seg, ..., 6=Sab
         groupId: z.number(),
+        groupIds: z.array(z.number()).optional(),
         templateId: z.number().optional(),
         userId: z.string(),
       }))
       .mutation(async ({ input }) => {
+        const times = input.scheduleTimes && input.scheduleTimes.length > 0
+          ? input.scheduleTimes
+          : [input.scheduleTime];
+        const groups = input.groupIds && input.groupIds.length > 0
+          ? input.groupIds
+          : [input.groupId];
         return createSchedule({
-          scheduleTime: input.scheduleTime,
-          groupId: input.groupId,
+          scheduleTime: times[0],
+          scheduleTimes: times as any,
+          daysOfWeek: input.daysOfWeek && input.daysOfWeek.length > 0 ? input.daysOfWeek as any : null,
+          groupId: groups[0],
+          groupIds: groups as any,
           templateId: input.templateId ?? null,
           userId: input.userId,
         });
+      }),
+
+    update: publicProcedure
+      .input(z.object({
+        id: z.number(),
+        scheduleTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+        scheduleTimes: z.array(z.string().regex(/^\d{2}:\d{2}$/)).optional(),
+        daysOfWeek: z.array(z.number().min(0).max(6)).optional(),
+        groupId: z.number().optional(),
+        groupIds: z.array(z.number()).optional(),
+        userId: z.string(),
+      }))
+      .mutation(async ({ input }) => {
+        const { id, userId, ...rest } = input;
+        const patch: Record<string, unknown> = {};
+        if (rest.scheduleTimes && rest.scheduleTimes.length > 0) {
+          patch.scheduleTimes = rest.scheduleTimes;
+          patch.scheduleTime = rest.scheduleTimes[0];
+        } else if (rest.scheduleTime) {
+          patch.scheduleTime = rest.scheduleTime;
+          patch.scheduleTimes = [rest.scheduleTime];
+        }
+        if (rest.daysOfWeek !== undefined) patch.daysOfWeek = rest.daysOfWeek.length > 0 ? rest.daysOfWeek : null;
+        if (rest.groupIds && rest.groupIds.length > 0) {
+          patch.groupIds = rest.groupIds;
+          patch.groupId = rest.groupIds[0];
+        } else if (rest.groupId) {
+          patch.groupId = rest.groupId;
+          patch.groupIds = [rest.groupId];
+        }
+        await updateSchedule(id, userId, patch as any);
+        return { success: true };
       }),
 
     toggleActive: publicProcedure

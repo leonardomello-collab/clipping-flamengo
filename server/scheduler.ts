@@ -175,7 +175,12 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
 }
 
 async function processSchedule(schedule: any, currentDate: string, currentDateFormatted: string) {
-  console.log(`⏰ Processando agendamento #${schedule.id} (${schedule.scheduleTime}) para grupo #${schedule.groupId}`);
+  // Resolve effective group IDs (support multiple groups)
+  const effectiveGroupIds: number[] = Array.isArray(schedule.groupIds) && schedule.groupIds.length > 0
+    ? schedule.groupIds
+    : [schedule.groupId];
+
+  console.log(`⏰ Processando agendamento #${schedule.id} para ${effectiveGroupIds.length} grupo(s)`);
 
   try {
     // Check if already sent today
@@ -184,17 +189,30 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
       return;
     }
 
-    // Get group members
-    const members = await getGroupMembers(schedule.groupId);
-    if (members.length === 0) {
-      console.log(`  ⚠️ Grupo #${schedule.groupId} não tem membros, pulando.`);
+    // Collect all members from all groups
+    const allGroups = await getEmailGroups(schedule.userId);
+    const allMembers: Array<{ email: string; name: string }> = [];
+    const groupNames: string[] = [];
+    const seenEmails = new Set<string>();
+
+    for (const gid of effectiveGroupIds) {
+      const members = await getGroupMembers(gid);
+      const grp = allGroups.find(g => g.id === gid);
+      if (grp) groupNames.push(grp.name);
+      for (const m of members) {
+        if (!seenEmails.has(m.email)) {
+          seenEmails.add(m.email);
+          allMembers.push(m);
+        }
+      }
+    }
+
+    if (allMembers.length === 0) {
+      console.log(`  ⚠️ Nenhum membro encontrado nos grupos, pulando.`);
       return;
     }
 
-    // Get group name
-    const groups = await getEmailGroups(schedule.userId);
-    const group = groups.find(g => g.id === schedule.groupId);
-    const groupName = group?.name || `Grupo #${schedule.groupId}`;
+    const groupName = groupNames.join(', ') || `Grupo #${schedule.groupId}`;
 
     // Build clipping HTML from real Supabase news
     const articles = await fetchNewsFromSupabase();
@@ -208,7 +226,7 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
 
     // Send emails
     const transporter = getTransporter();
-    const emailAddresses = members.map(m => m.email);
+    const emailAddresses = allMembers.map(m => m.email);
     const results: Array<{ email: string; status: string; error: string | null }> = [];
 
     console.log(`  📧 Enviando para ${emailAddresses.length} destinatário(s): ${emailAddresses.join(', ')}`);
@@ -259,19 +277,44 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
   }
 }
 
+function getCurrentDayOfWeekInBrazil(): number {
+  // Returns 0=Sun, 1=Mon, ..., 6=Sat in America/Sao_Paulo timezone
+  const now = new Date();
+  const dayFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+  });
+  const dayStr = dayFormatter.format(now); // 'Sun', 'Mon', ...
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  return days.indexOf(dayStr);
+}
+
 async function checkSchedules() {
   const { time, date, dateFormatted } = getCurrentTimeInBrazil();
+  const currentDayOfWeek = getCurrentDayOfWeekInBrazil();
   
   try {
     const activeSchedules = await getAllActiveSchedules();
     
     if (activeSchedules.length === 0) return;
 
-    // Find schedules that match current time (HH:mm)
-    const matchingSchedules = activeSchedules.filter(s => s.scheduleTime === time);
+    // Find schedules that match current time AND current day of week
+    const matchingSchedules = activeSchedules.filter(s => {
+      // Check time: match against scheduleTimes array (or fallback to scheduleTime)
+      const times: string[] = Array.isArray(s.scheduleTimes) && (s.scheduleTimes as string[]).length > 0
+        ? (s.scheduleTimes as string[])
+        : [s.scheduleTime];
+      const timeMatches = times.includes(time);
+      if (!timeMatches) return false;
+
+      // Check day of week: if daysOfWeek is null/empty, run every day
+      const days = s.daysOfWeek as number[] | null;
+      if (!days || days.length === 0) return true;
+      return days.includes(currentDayOfWeek);
+    });
 
     if (matchingSchedules.length > 0) {
-      console.log(`\n🕐 [${time}] ${matchingSchedules.length} agendamento(s) para disparar agora`);
+      console.log(`\n🕐 [${time}] ${matchingSchedules.length} agendamento(s) para disparar agora (dia ${currentDayOfWeek})`);
       
       for (const schedule of matchingSchedules) {
         await processSchedule(schedule, date, dateFormatted);

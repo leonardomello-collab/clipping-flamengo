@@ -49,3 +49,7 @@
 - [x] Dashboard: renomear "Envios Realizados" para "Envios Realizados - Hoje" e "Destinatários Alcançados" para "Destinatários Alcançados - Hoje"
 - [x] Dashboard: variar melhor o tamanho das palavras na nuvem de acordo com o volume de citações
 - [x] Nuvem de palavras: excluir "Flamengo" e variações (Fla, CRF) do resultado
+- [x] Agendamento: suporte a múltiplos dias da semana por agendamento
+- [x] Agendamento: suporte a múltiplos horários por agendamento
+- [x] Agendamento: seleção de múltiplos grupos de email por agendamento
+- [x] Agendamento: redesenhar SchedulePage com nova interface de seleção
