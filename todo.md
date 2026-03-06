@@ -28,3 +28,7 @@
 - [x] Remover categorizações de risco (alta/baixa/média) de todas as views
 - [x] Integrar ChatGPT (gpt-4o-mini) para categorizar notícias inteligentemente no sync BigQuery
 - [x] Separar notícias não relacionadas ao Flamengo em categoria "Outros Assuntos"
+- [x] Bug: Notícias duplicadas no frontend (o banco não tem duplicatas, mas a IA classifica a mesma notícia em múltiplos temas)
+- [x] Bug: Notícias aparecendo em mais de uma categoria (cada notícia deve ter um único tema)
+- [x] Corrigir prompt da IA para garantir que cada notícia receba exatamente um tema
+- [x] Corrigir deduplicação no frontend para garantir que cada notícia apareça apenas uma vez

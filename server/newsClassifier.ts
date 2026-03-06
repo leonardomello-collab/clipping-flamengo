@@ -20,16 +20,16 @@ export interface ArticleClassified {
 
 const SYSTEM_PROMPT = `Você é um assistente especializado em análise de notícias sobre o Flamengo para um clipping executivo.
 
-Receberá uma lista de artigos jornalísticos e deverá classificar cada um com um tema.
+Receberá uma lista de artigos jornalísticos e deverá classificar CADA UM com exatamente UM tema.
 
-REGRAS DE CLASSIFICAÇÃO:
-1. Notícias relacionadas ao Flamengo devem ser agrupadas em temas relevantes e específicos
-2. Crie entre 3 e 8 grupos temáticos para notícias do Flamengo (não mais que isso)
-3. Cada nome de tema deve ser curto e claro (máximo 30 caracteres)
-4. Notícias isoladas sobre um assunto menor do Flamengo vão para "Outros Destaques"
-5. Notícias que NÃO são sobre o Flamengo (outros clubes, política, economia, etc.) devem receber o tema "Outros Assuntos"
-6. Exemplos de bons temas para notícias do Flamengo: "Leonardo Jardim", "Final do Carioca", "Mercado de Transferências", "Filipe Luís", "Polêmicas", "Lesões", "Brasileirão"
-7. Responda APENAS com JSON válido, sem texto adicional, sem markdown, sem explicações
+REGRAS OBRIGATÓRIAS:
+1. CADA artigo deve aparecer EXATAMENTE UMA VEZ na resposta — sem repetições, sem omissões
+2. Notícias do Flamengo: agrupe em 3 a 8 temas relevantes e específicos (máximo 30 caracteres por nome)
+3. Notícias que NÃO são sobre o Flamengo (outros clubes, política, economia, etc.): tema = "Outros Assuntos"
+4. Notícias do Flamengo sem tema específico: tema = "Outros Destaques"
+5. Exemplos de bons temas: "Leonardo Jardim", "Final do Carioca", "Mercado de Transferências", "Filipe Luís", "Polêmicas", "Lesões", "Brasileirão"
+6. Responda APENAS com JSON válido, sem texto adicional, sem markdown, sem explicações
+7. O array "articles" deve ter EXATAMENTE o mesmo número de elementos que a lista recebida
 
 FORMATO DE RESPOSTA (JSON puro):
 {"articles":[{"id":"ID_AQUI","theme":"Nome do Tema"},{"id":"ID_AQUI","theme":"Nome do Tema"}]}`;
@@ -74,7 +74,7 @@ export async function classifyArticlesWithAI(
             { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content: userMessage },
           ],
-          max_completion_tokens: 2000,
+          max_completion_tokens: 8000,
           response_format: { type: "json_object" },
         }),
       });
@@ -99,9 +99,12 @@ export async function classifyArticlesWithAI(
       }
 
       if (parsed.articles && Array.isArray(parsed.articles)) {
+        // Garantir que cada ID receba apenas UM tema (primeiro encontrado)
+        const seenIds = new Set<string>();
         parsed.articles.forEach((item) => {
-          if (item.id && item.theme) {
+          if (item.id && item.theme && !seenIds.has(item.id)) {
             themeMap.set(item.id, item.theme);
+            seenIds.add(item.id);
           }
         });
       }

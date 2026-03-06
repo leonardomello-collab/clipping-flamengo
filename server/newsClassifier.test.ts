@@ -119,4 +119,34 @@ describe("newsClassifier", () => {
     const result = await classifyArticlesWithAI(articles);
     expect(result.get("0")).toBe("Outros Destaques");
   });
+
+  it("should deduplicate articles when OpenAI returns same ID multiple times", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              articles: [
+                { id: "0", theme: "Leonardo Jardim" },
+                { id: "0", theme: "Polêmicas" }, // duplicate ID with different theme
+                { id: "1", theme: "Final do Carioca" },
+              ],
+            }),
+          },
+        }],
+      }),
+    }));
+
+    const articles = [
+      { id: "0", title: "Jardim no Flamengo", description: "" },
+      { id: "1", title: "Final do Carioca", description: "" },
+    ];
+
+    const result = await classifyArticlesWithAI(articles);
+    // First occurrence wins — each article has exactly one theme
+    expect(result.get("0")).toBe("Leonardo Jardim");
+    expect(result.get("1")).toBe("Final do Carioca");
+    expect(result.size).toBe(2);
+  });
 });

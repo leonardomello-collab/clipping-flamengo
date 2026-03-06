@@ -4,18 +4,28 @@ import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
 
 function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
+  // Deduplicar por ID antes de agrupar: cada notícia aparece apenas uma vez
+  const seenIds = new Set<string>();
+  const uniqueArticles = articles.filter((a) => {
+    if (seenIds.has(a.id)) return false;
+    seenIds.add(a.id);
+    return true;
+  });
+
   const themeMap: Record<string, NewsArticle[]> = {};
-  for (const article of articles) {
+  for (const article of uniqueArticles) {
     const theme = article.theme || 'Geral';
     if (!themeMap[theme]) themeMap[theme] = [];
     themeMap[theme].push(article);
   }
-  return Object.entries(themeMap).map(([theme, arts]) => ({
-    theme,
-    headline: `Destaques: ${theme}`,
-    summary: `${arts.length} ${arts.length === 1 ? 'noticia' : 'noticias'} sobre ${theme}.`,
-    articles: arts,
-  }));
+  return Object.entries(themeMap)
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([theme, arts]) => ({
+      theme,
+      headline: `Destaques: ${theme}`,
+      summary: `${arts.length} ${arts.length === 1 ? 'noticia' : 'noticias'} sobre ${theme}.`,
+      articles: arts,
+    }));
 }
 
 export default function NewsPage() {

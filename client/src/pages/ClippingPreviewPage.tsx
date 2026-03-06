@@ -6,12 +6,20 @@ import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML } from '../utils/renderClipping';
 
-function buildGroups(articles: Omit<NewsArticle, 'id' | 'created_at'>[]): ThemeGroup[] {
+function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
+  // Deduplicar por ID: cada notícia aparece apenas uma vez
+  const seenIds = new Set<string>();
+  const uniqueArticles = articles.filter((a) => {
+    if (seenIds.has(a.id)) return false;
+    seenIds.add(a.id);
+    return true;
+  });
+
   const map: Record<string, NewsArticle[]> = {};
-  for (const a of articles) {
+  for (const a of uniqueArticles) {
     const t = a.theme || 'Outros Destaques';
     if (!map[t]) map[t] = [];
-    map[t].push(a as NewsArticle);
+    map[t].push(a);
   }
   return Object.entries(map)
     .sort((a, b) => b[1].length - a[1].length)
@@ -51,7 +59,7 @@ export default function ClippingPreviewPage() {
   // Build theme groups when news data arrives
   useEffect(() => {
     if (newsQuery.data && newsQuery.data.length > 0) {
-      const grouped = buildGroups(newsQuery.data);
+      const grouped = buildGroups(newsQuery.data as NewsArticle[]);
       setThemeGroups(grouped);
     }
   }, [newsQuery.data]);
