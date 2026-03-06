@@ -48,3 +48,4 @@
 - [x] Dashboard: mover big numbers para abaixo da nuvem e gráfico
 - [x] Dashboard: renomear "Envios Realizados" para "Envios Realizados - Hoje" e "Destinatários Alcançados" para "Destinatários Alcançados - Hoje"
 - [x] Dashboard: variar melhor o tamanho das palavras na nuvem de acordo com o volume de citações
+- [x] Nuvem de palavras: excluir "Flamengo" e variações (Fla, CRF) do resultado

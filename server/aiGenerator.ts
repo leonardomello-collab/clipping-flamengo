@@ -21,6 +21,7 @@ export async function generateWordCloud(titles: string[]): Promise<WordCloudItem
   const systemMsg = `Você é um analista de mídia especializado em Flamengo.
 Analise os títulos de notícias abaixo e extraia as 15 palavras ou expressões mais relevantes e recorrentes (nomes de pessoas, clubes, eventos, temas).
 Exclua artigos, preposições e palavras genéricas ("que", "de", "com", "para", "uma", "um", "em", "o", "a", "e", "é", "do", "da", "no", "na", "os", "as", "ao", "se", "por", "mas", "ou", "foi", "são", "ser", "ter", "tem", "mais", "sobre", "após", "antes", "como", "já", "não", "também").
+Exclua OBRIGATORIAMENTE o nome do clube e todas as suas variações: "Flamengo", "Fla", "CRF", "Mengão", "Rubro-Negro", "rubro-negro", pois todas as notícias já são sobre o Flamengo e essas palavras não agregam valor à nuvem.
 Atribua um peso de 1 a 10 para cada palavra baseado ESTRITAMENTE na frequência de aparição nos títulos: palavras que aparecem em muitos títulos devem ter peso alto (8-10), palavras raras devem ter peso baixo (1-3). Use toda a escala de 1 a 10 para criar variação visual clara.
 Responda APENAS com JSON válido no formato:
 {"words":[{"word":"Filipe Luís","weight":9},{"word":"Jorginho","weight":7}]}`;
