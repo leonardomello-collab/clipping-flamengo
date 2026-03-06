@@ -10,6 +10,7 @@ import { importPKCS8, SignJWT } from "jose";
 import { createClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
 import { classifyArticlesWithAI } from "./newsClassifier";
+import { generateWordCloud, generateCategorySummaries } from "./aiGenerator";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -329,6 +330,27 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
     const synced = await upsertToSupabase(articles);
 
     const themes = [...new Set(articles.map((a) => a._theme))];
+
+    // ── Gerar nuvem de palavras e resumos via IA (salvar no cache do banco) ──
+    if (ENV.openaiApiKey) {
+      const titles = articles.map((a) => a.title);
+
+      // Nuvem de palavras (15 palavras)
+      generateWordCloud(titles).catch((err) =>
+        console.error("[BigQuerySync] Erro ao gerar nuvem de palavras:", err.message)
+      );
+
+      // Resumos por categoria
+      const groupMap = new Map<string, string[]>();
+      for (const a of articles) {
+        if (!groupMap.has(a._theme)) groupMap.set(a._theme, []);
+        groupMap.get(a._theme)!.push(a.title);
+      }
+      const groups = Array.from(groupMap.entries()).map(([theme, titles]) => ({ theme, titles }));
+      generateCategorySummaries(groups).catch((err) =>
+        console.error("[BigQuerySync] Erro ao gerar resumos:", err.message)
+      );
+    }
 
     const method = themeMap ? "IA" : "regex";
     const message = `${synced} notícias sincronizadas em ${themes.length} temas (${method})`;

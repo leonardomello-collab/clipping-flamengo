@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Newspaper, Users, Send, Clock, RefreshCw, Tag, Globe } from 'lucide-react';
+import { useMemo } from 'react';
+import { Newspaper, Users, Send, Clock, Tag, Globe } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { trpc } from '../lib/trpc';
 
@@ -9,9 +9,14 @@ interface WordItem { word: string; weight: number }
 function WordCloud({ words, isLoading }: { words: WordItem[]; isLoading: boolean }) {
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-48 gap-2 text-slate-400">
-        <RefreshCw size={16} className="animate-spin" />
-        <span className="text-sm">Gerando nuvem de palavras...</span>
+      <div className="flex flex-wrap gap-2 items-center justify-center min-h-48 py-4">
+        {[8, 5, 9, 3, 7, 4, 6, 2, 8, 5, 3, 7, 4, 6, 9].map((w, i) => (
+          <div
+            key={i}
+            className="bg-slate-100 rounded animate-pulse"
+            style={{ height: `${14 + w * 2}px`, width: `${40 + w * 8}px` }}
+          />
+        ))}
       </div>
     );
   }
@@ -19,15 +24,16 @@ function WordCloud({ words, isLoading }: { words: WordItem[]; isLoading: boolean
   if (words.length === 0) {
     return (
       <div className="flex items-center justify-center h-48 text-slate-400 text-sm">
-        Nenhuma palavra disponível
+        Nenhuma palavra disponível — aguardando próxima sincronização
       </div>
     );
   }
 
   const maxWeight = Math.max(...words.map(w => w.weight));
   const minWeight = Math.min(...words.map(w => w.weight));
+  const range = maxWeight - minWeight || 1;
 
-  // Paleta de cores baseada no Flamengo (vermelho/preto) e tons de azul para variedade
+  // Paleta de cores baseada no Flamengo (vermelho/preto) e tons complementares
   const colorPalette = [
     '#dc2626', // vermelho
     '#b91c1c', // vermelho escuro
@@ -47,12 +53,14 @@ function WordCloud({ words, isLoading }: { words: WordItem[]; isLoading: boolean
   return (
     <div className="flex flex-wrap gap-2 items-center justify-center min-h-48 py-4">
       {shuffled.map((item, i) => {
-        const ratio = maxWeight === minWeight ? 0.5 : (item.weight - minWeight) / (maxWeight - minWeight);
-        // Tamanho de fonte: 12px (peso baixo) a 32px (peso alto)
-        const fontSize = Math.round(12 + ratio * 20);
-        const fontWeight = ratio > 0.6 ? 700 : ratio > 0.3 ? 600 : 400;
+        const ratio = (item.weight - minWeight) / range;
+        // Escala ampla: 11px (peso 1) a 40px (peso 10) — variação muito visível
+        const fontSize = Math.round(11 + ratio * 29);
+        // Peso da fonte: leve para pequenas, bold para grandes
+        const fontWeight = ratio > 0.7 ? 800 : ratio > 0.4 ? 600 : 400;
         const color = colorPalette[i % colorPalette.length];
-        const opacity = 0.7 + ratio * 0.3;
+        // Opacidade: palavras pequenas ficam mais suaves
+        const opacity = 0.5 + ratio * 0.5;
 
         return (
           <span
@@ -66,7 +74,7 @@ function WordCloud({ words, isLoading }: { words: WordItem[]; isLoading: boolean
               lineHeight: 1.3,
               padding: '2px 4px',
             }}
-            title={`Peso: ${item.weight}/10`}
+            title={`Citado com peso ${item.weight}/10`}
           >
             {item.word}
           </span>
@@ -93,10 +101,10 @@ function StatCard({
   isLoading?: boolean;
 }) {
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between mb-4">
-        <div className={`${color} p-2.5 rounded-lg`}>
-          <Icon size={20} className="text-white" />
+    <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+      <div className="flex items-center justify-between mb-3">
+        <div className={`${color} p-2 rounded-lg`}>
+          <Icon size={18} className="text-white" />
         </div>
       </div>
       {isLoading ? (
@@ -120,10 +128,8 @@ export default function DashboardPage() {
   const schedulesQuery = trpc.schedules.list.useQuery({ userId });
   const historyQuery = trpc.history.list.useQuery({ userId });
 
-  const wordCloudMutation = trpc.news.wordCloud.useMutation();
-  const [wordCloudWords, setWordCloudWords] = useState<WordItem[]>([]);
-  const [wordCloudLoading, setWordCloudLoading] = useState(false);
-  const [wordCloudGenerated, setWordCloudGenerated] = useState(false);
+  // Buscar nuvem de palavras do cache do banco (gerada no sync do BigQuery)
+  const wordCloudQuery = trpc.news.wordCloud.useQuery();
 
   const articles = newsQuery.data ?? [];
 
@@ -131,19 +137,31 @@ export default function DashboardPage() {
   const metrics = useMemo(() => {
     const themes = new Set(articles.map(a => a.theme).filter(Boolean));
     const sources = new Set(articles.map(a => a.source).filter(Boolean));
-    const totalRecipients = historyQuery.data?.reduce((sum, h) => sum + (h.recipientCount ?? 0), 0) ?? 0;
+
+    // Envios e destinatários apenas do dia de hoje
+    const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const todayHistory = historyQuery.data?.filter(h => {
+      const sentDate = h.sentAt instanceof Date
+        ? h.sentAt.toISOString().slice(0, 10)
+        : String(h.sentAt).slice(0, 10);
+      return sentDate === today;
+    }) ?? [];
+
+    const todaySends = todayHistory.length;
+    const todayRecipients = todayHistory.reduce((sum, h) => sum + (h.recipientCount ?? 0), 0);
+
     return {
       totalNews: articles.length,
       totalThemes: themes.size,
       totalSources: sources.size,
       totalGroups: groupsQuery.data?.length ?? 0,
-      totalSends: historyQuery.data?.length ?? 0,
-      totalRecipients,
+      todaySends,
+      todayRecipients,
       activeSchedules: schedulesQuery.data?.filter(s => s.isActive).length ?? 0,
     };
   }, [articles, groupsQuery.data, schedulesQuery.data, historyQuery.data]);
 
-  // Distribuição por tema
+  // Distribuição por tema (excluindo "Outros")
   const themeDistribution = useMemo(() => {
     const map: Record<string, number> = {};
     articles.forEach(a => {
@@ -154,22 +172,9 @@ export default function DashboardPage() {
       .filter(([theme]) => !theme.toLowerCase().includes('outros'));
   }, [articles]);
 
-  // Gerar nuvem de palavras quando as notícias carregarem
-  useEffect(() => {
-    if (articles.length > 0 && !wordCloudGenerated) {
-      setWordCloudGenerated(true);
-      setWordCloudLoading(true);
-      const titles = articles.map(a => a.title);
-      wordCloudMutation.mutateAsync(titles)
-        .then(words => {
-          setWordCloudWords(words);
-        })
-        .catch(console.error)
-        .finally(() => setWordCloudLoading(false));
-    }
-  }, [articles.length, wordCloudGenerated]);
-
   const isLoading = newsQuery.isLoading;
+  const wordCloudWords = wordCloudQuery.data ?? [];
+  const wordCloudLoading = wordCloudQuery.isLoading;
 
   return (
     <div>
@@ -179,85 +184,13 @@ export default function DashboardPage() {
         <p className="text-slate-500 mt-1 text-sm">Visão geral da plataforma de clipping do Flamengo</p>
       </div>
 
-      {/* Big Numbers */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard
-          label="Notícias Disponíveis"
-          value={metrics.totalNews}
-          subtitle="coletadas do BigQuery"
-          icon={Newspaper}
-          color="bg-sky-500"
-          isLoading={isLoading}
-        />
-        <StatCard
-          label="Temas Identificados"
-          value={metrics.totalThemes}
-          subtitle="classificados pela IA"
-          icon={Tag}
-          color="bg-violet-500"
-          isLoading={isLoading}
-        />
-        <StatCard
-          label="Fontes de Mídia"
-          value={metrics.totalSources}
-          subtitle="veículos monitorados"
-          icon={Globe}
-          color="bg-teal-500"
-          isLoading={isLoading}
-        />
-        <StatCard
-          label="Grupos de Email"
-          value={metrics.totalGroups}
-          subtitle="listas de distribuição"
-          icon={Users}
-          color="bg-emerald-500"
-          isLoading={groupsQuery.isLoading}
-        />
-        <StatCard
-          label="Envios Realizados"
-          value={metrics.totalSends}
-          subtitle="clippings enviados"
-          icon={Send}
-          color="bg-amber-500"
-          isLoading={historyQuery.isLoading}
-        />
-        <StatCard
-          label="Destinatários Alcançados"
-          value={metrics.totalRecipients}
-          subtitle="emails entregues no total"
-          icon={Users}
-          color="bg-rose-500"
-          isLoading={historyQuery.isLoading}
-        />
-        <StatCard
-          label="Agendamentos Ativos"
-          value={metrics.activeSchedules}
-          subtitle="envios automáticos ligados"
-          icon={Clock}
-          color="bg-indigo-500"
-          isLoading={schedulesQuery.isLoading}
-        />
-      </div>
-
-      {/* Linha inferior: Nuvem de Palavras + Distribuição por Tema */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Linha superior: Nuvem de Palavras + Distribuição por Tema */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         {/* Nuvem de Palavras */}
         <div className="lg:col-span-2 bg-white rounded-xl p-6 shadow-sm border border-slate-100">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-lg font-semibold text-slate-800">Nuvem de Palavras</h2>
-            <button
-              onClick={() => {
-                if (articles.length === 0) return;
-                setWordCloudGenerated(false);
-                setWordCloudWords([]);
-              }}
-              className="text-xs text-sky-600 hover:text-sky-700 flex items-center gap-1 disabled:opacity-40"
-              disabled={wordCloudLoading || articles.length === 0}
-              title="Regenerar nuvem"
-            >
-              <RefreshCw size={12} className={wordCloudLoading ? 'animate-spin' : ''} />
-              Regenerar
-            </button>
+            <span className="text-xs text-slate-400">Atualizada a cada 15 min</span>
           </div>
           <p className="text-xs text-slate-400 mb-4">
             Palavras e expressões mais relevantes nas notícias atuais, geradas por IA
@@ -301,6 +234,66 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Big Numbers — abaixo da nuvem e gráfico */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Notícias Disponíveis"
+          value={metrics.totalNews}
+          subtitle="coletadas do BigQuery"
+          icon={Newspaper}
+          color="bg-sky-500"
+          isLoading={isLoading}
+        />
+        <StatCard
+          label="Temas Identificados"
+          value={metrics.totalThemes}
+          subtitle="classificados pela IA"
+          icon={Tag}
+          color="bg-violet-500"
+          isLoading={isLoading}
+        />
+        <StatCard
+          label="Fontes de Mídia"
+          value={metrics.totalSources}
+          subtitle="veículos monitorados"
+          icon={Globe}
+          color="bg-teal-500"
+          isLoading={isLoading}
+        />
+        <StatCard
+          label="Grupos de Email"
+          value={metrics.totalGroups}
+          subtitle="listas de distribuição"
+          icon={Users}
+          color="bg-emerald-500"
+          isLoading={groupsQuery.isLoading}
+        />
+        <StatCard
+          label="Envios Realizados - Hoje"
+          value={metrics.todaySends}
+          subtitle="clippings enviados hoje"
+          icon={Send}
+          color="bg-amber-500"
+          isLoading={historyQuery.isLoading}
+        />
+        <StatCard
+          label="Destinatários Alcançados - Hoje"
+          value={metrics.todayRecipients}
+          subtitle="emails entregues hoje"
+          icon={Users}
+          color="bg-rose-500"
+          isLoading={historyQuery.isLoading}
+        />
+        <StatCard
+          label="Agendamentos Ativos"
+          value={metrics.activeSchedules}
+          subtitle="envios automáticos ligados"
+          icon={Clock}
+          color="bg-indigo-500"
+          isLoading={schedulesQuery.isLoading}
+        />
       </div>
     </div>
   );

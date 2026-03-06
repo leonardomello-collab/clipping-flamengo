@@ -15,6 +15,13 @@
       "when": 1772485173700,
       "tag": "0001_sturdy_virginia_dare",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1772829928134,
+      "tag": "0002_marvelous_silver_fox",
+      "breakpoints": true
     }
   ]
 }

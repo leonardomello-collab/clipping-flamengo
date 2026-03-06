@@ -84,3 +84,17 @@ export const sendHistory = mysqlTable("send_history", {
 
 export type SendHistory = typeof sendHistory.$inferSelect;
 export type InsertSendHistory = typeof sendHistory.$inferInsert;
+
+/**
+ * AI-generated cache: word cloud and category summaries
+ * Regenerated every 15 minutes during BigQuery sync
+ */
+export const aiCache = mysqlTable("ai_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  key: varchar("key", { length: 128 }).notNull().unique(), // e.g. "word_cloud", "summaries"
+  data: json("data").notNull(), // JSON payload
+  generatedAt: timestamp("generatedAt").defaultNow().notNull(),
+});
+
+export type AiCache = typeof aiCache.$inferSelect;
+export type InsertAiCache = typeof aiCache.$inferInsert;

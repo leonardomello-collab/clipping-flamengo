@@ -9,6 +9,7 @@ import {
   getGroupMembers, addGroupMember, removeGroupMember,
   getSchedules, createSchedule, updateScheduleActive, deleteSchedule,
   getSendHistory, createSendHistory,
+  getAiCache,
 } from "./db";
 import { fetchNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
@@ -43,120 +44,17 @@ export const appRouter = router({
       return syncBigQueryToSupabase();
     }),
 
-    // Gera nuvem de palavras via ChatGPT com base nos títulos das notícias
-    wordCloud: publicProcedure
-      .input(z.array(z.string())) // array de títulos
-      .mutation(async ({ input }) => {
-        const { ENV } = await import("./_core/env");
-        if (!ENV.openaiApiKey || input.length === 0) {
-          return [] as { word: string; weight: number }[];
-        }
+    // Retorna a nuvem de palavras do cache do banco (gerada no ciclo de sync a cada 15 min)
+    wordCloud: publicProcedure.query(async () => {
+      const cached = await getAiCache("word_cloud");
+      return (cached as { word: string; weight: number }[] | null) ?? [];
+    }),
 
-        const titlesText = input.join('\n');
-        const systemMsg = `Você é um analista de mídia especializado em Flamengo.
-Analise os títulos de notícias abaixo e extraia as 30 palavras ou expressões mais relevantes e recorrentes (nomes de pessoas, clubes, eventos, temas). Exclua artigos, preposições e palavras genéricas ("que", "de", "com", "para", "uma", "um", "em", "o", "a", "e", "é", "do", "da", "no", "na", "os", "as", "ao", "se", "por", "mas", "ou", "foi", "são", "ser", "ter", "tem", "mais", "sobre", "após", "antes", "após", "como", "já", "não", "também", "após").
-Atribua um peso de 1 a 10 para cada palavra baseado na frequência e importância.
-Responda APENAS com JSON válido no formato:
-{"words":[{"word":"Filipe Luís","weight":9},{"word":"Jorginho","weight":7}]}`;
-
-        try {
-          const res = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${ENV.openaiApiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "gpt-5-mini",
-              messages: [
-                { role: "system", content: systemMsg },
-                { role: "user", content: `Títulos das notícias:\n${titlesText}` },
-              ],
-              max_completion_tokens: 2000,
-              response_format: { type: "json_object" },
-            }),
-          });
-
-          if (!res.ok) {
-            console.error("[wordCloud] OpenAI error:", await res.text());
-            return [] as { word: string; weight: number }[];
-          }
-
-          const data = await res.json();
-          const content = data.choices?.[0]?.message?.content ?? "{}";
-          const parsed = JSON.parse(content) as { words?: { word: string; weight: number }[] };
-          return parsed.words ?? [];
-        } catch (err: any) {
-          console.error("[wordCloud] Error:", err.message);
-          return [] as { word: string; weight: number }[];
-        }
-      }),
-
-    // Gera resumos editoriais de cada categoria via ChatGPT
-    generateSummaries: publicProcedure
-      .input(z.array(z.object({
-        theme: z.string(),
-        titles: z.array(z.string()),
-      })))
-      .mutation(async ({ input }) => {
-        const { ENV } = await import("./_core/env");
-        if (!ENV.openaiApiKey) {
-          // Fallback sem IA
-          return input.map(g => ({ theme: g.theme, summary: g.titles.join(' | ') }));
-        }
-
-        const prompt = input.map(g =>
-          `Categoria: ${g.theme}\nNotícias:\n${g.titles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
-        ).join('\n\n');
-
-        const systemMsg = `Você é um editor de clipping executivo do Flamengo.
-Para cada categoria listada, escreva UM parágrafo curto (máximo 4 linhas, até 300 caracteres) resumindo o que está acontecendo naquele tema, com base nos títulos das notícias. Seja direto e informativo, como um editor de jornal. Não liste as manchetes — escreva um resumo narrativo.
-Responda APENAS com JSON válido no formato:
-{"summaries":[{"theme":"Nome da Categoria","summary":"Texto do resumo"}]}`;
-
-        try {
-          const res = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${ENV.openaiApiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "gpt-5-mini",
-              messages: [
-                { role: "system", content: systemMsg },
-                { role: "user", content: prompt },
-              ],
-              max_completion_tokens: 4000,
-              response_format: { type: "json_object" },
-            }),
-          });
-
-          if (!res.ok) {
-            const err = await res.text();
-            console.error("[generateSummaries] OpenAI error:", err);
-            return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
-          }
-
-          const data = await res.json();
-          const content = data.choices?.[0]?.message?.content ?? "{}";
-          const parsed = JSON.parse(content) as { summaries?: { theme: string; summary: string }[] };
-
-          if (parsed.summaries && Array.isArray(parsed.summaries)) {
-            // Garantir que todas as categorias tenham resumo
-            const summaryMap = new Map(parsed.summaries.map(s => [s.theme, s.summary]));
-            return input.map(g => ({
-              theme: g.theme,
-              summary: summaryMap.get(g.theme) || g.titles.slice(0, 3).join(' | '),
-            }));
-          }
-
-          return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
-        } catch (err: any) {
-          console.error("[generateSummaries] Error:", err.message);
-          return input.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
-        }
-      }),
+    // Retorna os resumos de categorias do cache do banco (gerados no ciclo de sync a cada 15 min)
+    categorySummaries: publicProcedure.query(async () => {
+      const cached = await getAiCache("category_summaries");
+      return (cached as { theme: string; summary: string }[] | null) ?? [];
+    }),
   }),
 
   // ─── Email Groups ────────────────────────────────────────────────

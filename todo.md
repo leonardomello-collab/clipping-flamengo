@@ -42,3 +42,9 @@
 - [x] Dashboard: corrigir big numbers (números corretos e bem explicados)
 - [x] Dashboard: remover menção de protótipo
 - [x] Dashboard: adicionar nuvem de palavras via ChatGPT com base nas notícias
+- [x] Gerar resumos de categorias apenas no ciclo de sync do BigQuery (a cada 15 min), salvar no banco
+- [x] Gerar nuvem de palavras apenas no ciclo de sync do BigQuery (a cada 15 min), salvar no banco
+- [x] Reduzir nuvem de palavras para 15 palavras
+- [x] Dashboard: mover big numbers para abaixo da nuvem e gráfico
+- [x] Dashboard: renomear "Envios Realizados" para "Envios Realizados - Hoje" e "Destinatários Alcançados" para "Destinatários Alcançados - Hoje"
+- [x] Dashboard: variar melhor o tamanho das palavras na nuvem de acordo com o volume de citações

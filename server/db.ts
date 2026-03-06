@@ -7,6 +7,7 @@ import {
   groupMembers, InsertGroupMember,
   schedules, InsertSchedule,
   sendHistory, InsertSendHistory,
+  aiCache,
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
@@ -201,4 +202,21 @@ export async function createSendHistory(data: InsertSendHistory) {
   if (!db) throw new Error("Database not available");
   const result = await db.insert(sendHistory).values(data);
   return { id: result[0].insertId, ...data };
+}
+
+// ─── AI Cache ────────────────────────────────────────────────────────
+
+export async function getAiCache(key: string): Promise<unknown | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(aiCache).where(eq(aiCache.key, key)).limit(1);
+  return result.length > 0 ? result[0].data : null;
+}
+
+export async function setAiCache(key: string, data: unknown): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(aiCache)
+    .values({ key, data: data as any, generatedAt: new Date() })
+    .onDuplicateKeyUpdate({ set: { data: data as any, generatedAt: new Date() } });
 }

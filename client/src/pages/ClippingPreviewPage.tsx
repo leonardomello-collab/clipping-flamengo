@@ -80,32 +80,26 @@ export default function ClippingPreviewPage() {
   // tRPC mutation for sending email
   const sendEmailMut = trpc.email.send.useMutation();
 
-  // tRPC mutation for generating AI summaries
-  const generateSummariesMut = trpc.news.generateSummaries.useMutation();
-  const [summariesLoading, setSummariesLoading] = useState(false);
+  // Buscar resumos do cache do banco (gerados no ciclo de sync do BigQuery)
+  const summariesQuery = trpc.news.categorySummaries.useQuery();
 
-  // Build theme groups when news data arrives, then generate AI summaries
+  // Build theme groups when news data arrives
   useEffect(() => {
     if (!newsQuery.data || newsQuery.data.length === 0) return;
-
     const grouped = buildGroups(newsQuery.data as NewsArticle[]);
     setThemeGroups(grouped);
-
-    // Generate AI summaries for each group
-    setSummariesLoading(true);
-    const input = grouped.map(g => ({ theme: g.theme, titles: g.articles.map(a => a.title) }));
-    generateSummariesMut.mutateAsync(input)
-      .then(summaries => {
-        const summaryMap = new Map(summaries.map(s => [s.theme, s.summary]));
-        setThemeGroups(prev => prev.map(g => ({
-          ...g,
-          summary: summaryMap.get(g.theme) ?? g.summary,
-        })));
-      })
-      .catch(err => console.error('[ClippingPreview] generateSummaries error:', err))
-      .finally(() => setSummariesLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newsQuery.data]);
+
+  // Aplicar resumos do banco quando chegarem
+  useEffect(() => {
+    if (!summariesQuery.data || summariesQuery.data.length === 0) return;
+    const summaryMap = new Map(summariesQuery.data.map(s => [s.theme, s.summary]));
+    setThemeGroups(prev => prev.map(g => ({
+      ...g,
+      summary: summaryMap.get(g.theme) ?? g.summary,
+    })));
+  }, [summariesQuery.data]);
 
   // Render preview in iframe
   useEffect(() => {
@@ -342,10 +336,10 @@ export default function ClippingPreviewPage() {
           <div className="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
             <p className="text-xs text-slate-500 font-medium flex items-center gap-2">
               Preview do Clipping
-              {summariesLoading && (
+              {summariesQuery.isLoading && (
                 <span className="flex items-center gap-1 text-sky-500">
                   <RefreshCw size={11} className="animate-spin" />
-                  Gerando resumos...
+                  Carregando resumos...
                 </span>
               )}
             </p>

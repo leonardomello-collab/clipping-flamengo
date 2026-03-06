@@ -5,15 +5,6 @@ import type { NewsArticle, ThemeGroup } from '../types';
 
 const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
 
-function buildGroupSummary(arts: NewsArticle[]): string {
-  if (arts.length === 1) {
-    return arts[0].conteudo?.substring(0, 120) || arts[0].source || '';
-  }
-  const titles = arts.map(a => a.title);
-  if (titles.length <= 3) return titles.join(' | ');
-  return titles.slice(0, 3).join(' | ') + ` e mais ${titles.length - 3} matéria${titles.length - 3 > 1 ? 's' : ''}.`;
-}
-
 function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
   // Deduplicar por ID antes de agrupar: cada notícia aparece apenas uma vez
   const seenIds = new Set<string>();
@@ -40,7 +31,7 @@ function groupArticles(articles: NewsArticle[]): ThemeGroup[] {
   return [...mainEntries, ...lowEntries].map(([theme, arts]) => ({
     theme,
     headline: theme,
-    summary: buildGroupSummary(arts),
+    summary: '',
     articles: arts,
   }));
 }
@@ -49,16 +40,16 @@ export default function NewsPage() {
   const [expandedTheme, setExpandedTheme] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [groups, setGroups] = useState<ThemeGroup[]>([]);
-  const [summariesLoading, setSummariesLoading] = useState(false);
 
   const newsQuery = trpc.news.list.useQuery(undefined, {
     staleTime: 2 * 60 * 1000,
   });
+  // Buscar resumos do cache do banco (gerados no ciclo de sync do BigQuery)
+  const summariesQuery = trpc.news.categorySummaries.useQuery();
   const syncMutation = trpc.news.sync.useMutation();
-  const generateSummariesMut = trpc.news.generateSummaries.useMutation();
   const utils = trpc.useUtils();
 
-  // Build groups and generate AI summaries when news data arrives
+  // Build groups when news data arrives
   useEffect(() => {
     const articles = (newsQuery.data ?? []) as NewsArticle[];
     if (articles.length === 0) return;
@@ -68,18 +59,18 @@ export default function NewsPage() {
     if (built.length > 0 && !expandedTheme) {
       setExpandedTheme(built[0].theme);
     }
-
-    setSummariesLoading(true);
-    const input = built.map(g => ({ theme: g.theme, titles: g.articles.map(a => a.title) }));
-    generateSummariesMut.mutateAsync(input)
-      .then(summaries => {
-        const summaryMap = new Map(summaries.map(s => [s.theme, s.summary]));
-        setGroups(prev => prev.map(g => ({ ...g, summary: summaryMap.get(g.theme) ?? g.summary })));
-      })
-      .catch(err => console.error('[NewsPage] generateSummaries error:', err))
-      .finally(() => setSummariesLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newsQuery.data]);
+
+  // Aplicar resumos do banco quando chegarem
+  useEffect(() => {
+    if (!summariesQuery.data || summariesQuery.data.length === 0) return;
+    const summaryMap = new Map(summariesQuery.data.map(s => [s.theme, s.summary]));
+    setGroups(prev => prev.map(g => ({
+      ...g,
+      summary: summaryMap.get(g.theme) ?? g.summary,
+    })));
+  }, [summariesQuery.data]);
 
   const syncFromBigQuery = async () => {
     setSyncMessage(null);
@@ -88,6 +79,7 @@ export default function NewsPage() {
       if (result.success) {
         setSyncMessage({ type: 'success', text: result.message });
         await utils.news.list.invalidate();
+        await utils.news.categorySummaries.invalidate();
       } else {
         setSyncMessage({ type: 'error', text: result.message });
       }
@@ -101,7 +93,7 @@ export default function NewsPage() {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3">
         <RefreshCw size={24} className="animate-spin text-sky-500" />
-        <p className="text-sm text-slate-500">Carregando noticias do BigQuery...</p>
+        <p className="text-sm text-slate-500">Carregando notícias do BigQuery...</p>
       </div>
     );
   }
@@ -111,14 +103,14 @@ export default function NewsPage() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl font-bold text-slate-800">Noticias</h1>
+            <h1 className="text-2xl font-bold text-slate-800">Notícias</h1>
             <span className="flex items-center gap-1 text-xs bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
               <Database size={10} />
               BigQuery
             </span>
           </div>
           <p className="text-slate-500 text-sm">
-            {groups.reduce((sum, g) => sum + g.articles.length, 0)} noticias em {groups.length} temas
+            {groups.reduce((sum, g) => sum + g.articles.length, 0)} notícias em {groups.length} temas
           </p>
         </div>
         <button
@@ -144,8 +136,8 @@ export default function NewsPage() {
       {groups.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-12 text-center">
           <Newspaper size={40} className="mx-auto text-slate-200 mb-3" />
-          <p className="text-slate-400 text-sm">Nenhuma noticia encontrada</p>
-          <p className="text-slate-400 text-xs mt-1">Clique em "Sincronizar BigQuery" para buscar as noticias</p>
+          <p className="text-slate-400 text-sm">Nenhuma notícia encontrada</p>
+          <p className="text-slate-400 text-xs mt-1">Clique em "Sincronizar BigQuery" para buscar as notícias</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -164,14 +156,14 @@ export default function NewsPage() {
                   </div>
                   <div className="text-left">
                     <h2 className="font-semibold text-slate-800">{group.theme}</h2>
-                    {summariesLoading ? (
+                    {summariesQuery.isLoading ? (
                       <p className="text-xs text-sky-400 flex items-center gap-1">
-                        <RefreshCw size={10} className="animate-spin" /> Gerando resumo...
+                        <RefreshCw size={10} className="animate-spin" /> Carregando resumo...
                       </p>
                     ) : group.summary ? (
                       <p className="text-xs text-slate-500 max-w-xl line-clamp-2">{group.summary}</p>
                     ) : (
-                      <p className="text-xs text-slate-500">{group.articles.length} noticias</p>
+                      <p className="text-xs text-slate-500">{group.articles.length} notícias</p>
                     )}
                   </div>
                 </div>
@@ -224,7 +216,6 @@ export default function NewsPage() {
                               {article.source && (
                                 <span className="text-xs text-slate-400">{article.source}</span>
                               )}
-
                             </div>
                           </div>
                         </div>
