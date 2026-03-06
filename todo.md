@@ -39,3 +39,6 @@
 - [x] Reverter conversão de fuso horário: BigQuery já está no fuso correto, não converter para America/Sao_Paulo
 - [x] Corrigir horário: exibir exatamente o valor do BigQuery sem conversão de fuso
 - [x] Corrigir subtítulo: gerar resumo real de 4 linhas via ChatGPT (não concatenação de títulos)
+- [x] Dashboard: corrigir big numbers (números corretos e bem explicados)
+- [x] Dashboard: remover menção de protótipo
+- [x] Dashboard: adicionar nuvem de palavras via ChatGPT com base nas notícias
