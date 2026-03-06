@@ -1,5 +1,5 @@
 /**
- * News Classifier via ChatGPT (gpt-4o-mini)
+ * News Classifier via ChatGPT (gpt-5-mini)
  *
  * Recebe uma lista de artigos e retorna cada um com um tema atribuído pela IA.
  * Notícias sobre o Flamengo são agrupadas por tema relevante.
@@ -69,13 +69,12 @@ export async function classifyArticlesWithAI(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini",
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
             { role: "user", content: userMessage },
           ],
-          max_tokens: 1000,
-          temperature: 0.2,
+          max_completion_tokens: 2000,
           response_format: { type: "json_object" },
         }),
       });
