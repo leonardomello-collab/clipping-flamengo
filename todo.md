@@ -59,3 +59,8 @@
 - [x] Agendamento: email enviado pelo scheduler deve ser idêntico ao email de teste do Preview & Envio
 - [x] Corrigir conversão de Array<{theme,summary}> para Record<string,string> no scheduler (bug que causava resumos genéricos em vez de IA)
 - [x] Adicionar 8 testes vitest para o scheduler (buildGroups, deduplicação, ordenação, fallback)
+- [x] Bug: scheduler estava enviando 2 emails por agendamento — causas identificadas e corrigidas:
+  - Agendamento ID 1 (demo-user-123) antigo estava ativo e disparando em paralelo — desativado no banco
+  - Race condition: processSchedule podia ser chamado 2x no mesmo minuto (restart do servidor) — corrigido com in-memory lock (processingLock Set)
+  - lastSentDate agora é atualizado ANTES do envio (não depois) para bloquear chamadas concorrentes
+  - Verificação do lastSentDate agora relida do banco (não do cache em memória) para evitar dados obsoletos

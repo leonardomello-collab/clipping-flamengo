@@ -1,0 +1,28 @@
+{
+  "query": "SELECT id, scheduleTime, scheduleTimes, isActive, lastSentDate, userId, createdAt FROM schedules ORDER BY createdAt DESC;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, scheduleTime, scheduleTimes, isActive, lastSentDate, userId, createdAt FROM schedules ORDER BY createdAt DESC;",
+  "rows": [
+    {
+      "id": "30007",
+      "scheduleTime": "23:44",
+      "scheduleTimes": "[\"23:44\"]",
+      "isActive": "1",
+      "lastSentDate": "2026-03-06",
+      "userId": "73fafb2e-4f2b-44c0-8de0-01254e6a416c",
+      "createdAt": "2026-03-07 02:43:24"
+    },
+    {
+      "id": "1",
+      "scheduleTime": "08:00",
+      "scheduleTimes": "NULL",
+      "isActive": "1",
+      "lastSentDate": "NULL",
+      "userId": "demo-user-123",
+      "createdAt": "2026-03-02 21:11:41"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tscheduleTime\tscheduleTimes\tisActive\tlastSentDate\tuserId\tcreatedAt\n30007\t23:44\t[\"23:44\"]\t1\t2026-03-06\t73fafb2e-4f2b-44c0-8de0-01254e6a416c\t2026-03-07 02:43:24\n1\t08:00\tNULL\t1\tNULL\tdemo-user-123\t2026-03-02 21:11:41\n",
+  "stderr": "",
+  "execution_time_ms": 55
+}

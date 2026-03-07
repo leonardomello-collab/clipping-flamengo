@@ -172,6 +172,11 @@ function getTransporter() {
   });
 }
 
+// ─── In-memory lock to prevent concurrent processing of the same schedule ────
+// This prevents duplicate sends when the server restarts exactly at the scheduled time
+// or when checkSchedules() is called twice within the same minute.
+const processingLock = new Set<number>();
+
 // ─── Scheduler Logic ────────────────────────────────────────────────
 
 function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: string } {
@@ -204,6 +209,13 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
 }
 
 async function processSchedule(schedule: any, currentDate: string, currentDateFormatted: string) {
+  // Prevent concurrent processing of the same schedule (race condition guard)
+  if (processingLock.has(schedule.id)) {
+    console.log(`  🔒 Agendamento #${schedule.id} já está sendo processado, ignorando chamada duplicada.`);
+    return;
+  }
+  processingLock.add(schedule.id);
+
   // Resolve effective group IDs (support multiple groups)
   const effectiveGroupIds: number[] = Array.isArray(schedule.groupIds) && schedule.groupIds.length > 0
     ? schedule.groupIds
@@ -212,9 +224,16 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
   console.log(`⏰ Processando agendamento #${schedule.id} para ${effectiveGroupIds.length} grupo(s)`);
 
   try {
-    // Check if already sent today
-    if (schedule.lastSentDate === currentDate) {
+    // Check if already sent today (re-fetch from DB to get the latest value)
+    // This handles the case where the server restarted and the in-memory schedule is stale
+    const { getAllActiveSchedules } = await import('./db');
+    const freshSchedules = await getAllActiveSchedules();
+    const freshSchedule = freshSchedules.find((s: any) => s.id === schedule.id);
+    const lastSentDate = freshSchedule?.lastSentDate ?? schedule.lastSentDate;
+
+    if (lastSentDate === currentDate) {
       console.log(`  ⏭️ Já enviado hoje (${currentDate}), pulando.`);
+      processingLock.delete(schedule.id);
       return;
     }
 
@@ -274,6 +293,11 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     const html = renderClippingHTML(themeGroups, defaultStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;
 
+    // Mark as sent BEFORE sending emails to prevent duplicate sends in race conditions
+    // (e.g., server restart at the exact scheduled minute triggers two concurrent runs)
+    await updateScheduleLastSent(schedule.id, currentDate);
+    console.log(`  📌 lastSentDate atualizado para ${currentDate} (antes do envio)`);
+
     // Send emails
     const transporter = getTransporter();
     const emailAddresses = allMembers.map(m => m.email);
@@ -300,9 +324,6 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     const sentCount = results.filter(r => r.status === 'success').length;
     const failedCount = results.filter(r => r.status === 'failed').length;
 
-    // Update last sent
-    await updateScheduleLastSent(schedule.id, currentDate);
-
     // Log to history
     try {
       await createSendHistory({
@@ -324,6 +345,9 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
 
   } catch (error) {
     console.error(`  ❌ Erro ao processar agendamento #${schedule.id}:`, error);
+  } finally {
+    // Always release the lock so future runs can proceed
+    processingLock.delete(schedule.id);
   }
 }
 

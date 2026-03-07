@@ -1,0 +1,120 @@
+{
+  "query": "SELECT id, subject, recipientCount, successCount, sendType, status, groupName, sentAt FROM send_history ORDER BY sentAt DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, subject, recipientCount, successCount, sendType, status, groupName, sentAt FROM send_history ORDER BY sentAt DESC LIMIT 20;",
+  "rows": [
+    {
+      "id": "30009",
+      "subject": "Clipping de Notícias - 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:44:24"
+    },
+    {
+      "id": "30008",
+      "subject": "Clipping de Notícias - sexta-feira, 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:44:17"
+    },
+    {
+      "id": "30007",
+      "subject": "Clipping de Notícias - 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:42:26"
+    },
+    {
+      "id": "30006",
+      "subject": "Clipping de Notícias - sexta-feira, 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:42:23"
+    },
+    {
+      "id": "30005",
+      "subject": "Clipping de Noticias",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "test",
+      "status": "success",
+      "groupName": "NULL",
+      "sentAt": "2026-03-07 02:31:29"
+    },
+    {
+      "id": "30004",
+      "subject": "Clipping de Notícias - 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:30:02"
+    },
+    {
+      "id": "30003",
+      "subject": "Clipping de Noticias",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "test",
+      "status": "success",
+      "groupName": "NULL",
+      "sentAt": "2026-03-07 02:17:21"
+    },
+    {
+      "id": "30002",
+      "subject": "Clipping de Noticias",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "test",
+      "status": "success",
+      "groupName": "NULL",
+      "sentAt": "2026-03-07 02:16:40"
+    },
+    {
+      "id": "30001",
+      "subject": "Clipping de Notícias - 06 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-07 02:08:36"
+    },
+    {
+      "id": "2",
+      "subject": "Clipping de Notícias - 02 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Teste Flamengo",
+      "sentAt": "2026-03-02 21:26:38"
+    },
+    {
+      "id": "1",
+      "subject": "Clipping de Notícias - 02 de março de 2026",
+      "recipientCount": "1",
+      "successCount": "1",
+      "sendType": "scheduled",
+      "status": "success",
+      "groupName": "Diretoria Flamengo",
+      "sentAt": "2026-03-02 21:14:42"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tsubject\trecipientCount\tsuccessCount\tsendType\tstatus\tgroupName\tsentAt\n30009\tClipping de Notícias - 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:44:24\n30008\tClipping de Notícias - sexta-feira, 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:44:17\n30007\tClipping de Notícias - 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:42:26\n30006\tClipping de Notícias - sexta-feira, 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:42:23\n30005\tClipping de Noticias\t1\t1\ttest\tsuccess\tNULL\t2026-03-07 02:31:29\n30004\tClipping de Notícias - 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:30:02\n30003\tClipping de Noticias\t1\t1\ttest\tsuccess\tNULL\t2026-03-07 02:17:21\n30002\tClipping de Noticias\t1\t1\ttest\tsuccess\tNULL\t2026-03-07 02:16:40\n30001\tClipping de Notícias - 06 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-07 02:08:36\n2\tClipping de Notícias - 02 de março de 2026\t1\t1\tscheduled\tsuccess\tTeste Flamengo\t2026-03-02 21:26:38\n1\tClipping de Notícias - 02 de março de 2026\t1\t1\tscheduled\tsuccess\tDiretoria Flamengo\t2026-03-02 21:14:42\n",
+  "stderr": "",
+  "execution_time_ms": 60
+}

@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, scheduleTime, scheduleTimes, daysOfWeek, groupId, groupIds, isActive, lastSentDate FROM schedules WHERE isActive = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, scheduleTime, scheduleTimes, daysOfWeek, groupId, groupIds, isActive, lastSentDate FROM schedules WHERE isActive = 1;",
+  "rows": [
+    {
+      "id": "1",
+      "scheduleTime": "08:00",
+      "scheduleTimes": "NULL",
+      "daysOfWeek": "NULL",
+      "groupId": "1",
+      "groupIds": "NULL",
+      "isActive": "1",
+      "lastSentDate": "NULL"
+    },
+    {
+      "id": "30007",
+      "scheduleTime": "23:44",
+      "scheduleTimes": "[\"23:44\"]",
+      "daysOfWeek": "[1, 2, 3, 4, 5]",
+      "groupId": "2",
+      "groupIds": "[2]",
+      "isActive": "1",
+      "lastSentDate": "2026-03-06"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tscheduleTime\tscheduleTimes\tdaysOfWeek\tgroupId\tgroupIds\tisActive\tlastSentDate\n1\t08:00\tNULL\tNULL\t1\tNULL\t1\tNULL\n30007\t23:44\t[\"23:44\"]\t[1, 2, 3, 4, 5]\t2\t[2]\t1\t2026-03-06\n",
+  "stderr": "",
+  "execution_time_ms": 60
+}
