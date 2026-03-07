@@ -59,6 +59,7 @@
 - [x] Agendamento: email enviado pelo scheduler deve ser idêntico ao email de teste do Preview & Envio
 - [x] Corrigir conversão de Array<{theme,summary}> para Record<string,string> no scheduler (bug que causava resumos genéricos em vez de IA)
 - [x] Adicionar 8 testes vitest para o scheduler (buildGroups, deduplicação, ordenação, fallback)
+- [x] Bug crítico: email do scheduler agora idêntico ao Preview & Envio — renderClippingHTML, buildClippingGroups e defaultClippingStyles movidos para shared/clippingRenderer.ts (fonte única de verdade)
 - [x] Bug: scheduler estava enviando 2 emails por agendamento — causas identificadas e corrigidas:
   - Agendamento ID 1 (demo-user-123) antigo estava ativo e disparando em paralelo — desativado no banco
   - Race condition: processSchedule podia ser chamado 2x no mesmo minuto (restart do servidor) — corrigido com in-memory lock (processingLock Set)

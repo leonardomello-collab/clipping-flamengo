@@ -2,6 +2,9 @@
  * Backend Scheduler - Verifica agendamentos a cada minuto e dispara emails
  * Usa o fuso horário America/Sao_Paulo (GMT-3) para comparar horários
  * Busca notícias reais do Supabase (sincronizadas do BigQuery)
+ *
+ * O HTML do email é gerado pela mesma função usada pelo frontend (shared/clippingRenderer.ts),
+ * garantindo que o email agendado seja 100% idêntico ao email do Preview & Envio.
  */
 import nodemailer from "nodemailer";
 import {
@@ -12,153 +15,17 @@ import {
   createSendHistory,
   getAiCache,
 } from "./db";
-import { fetchNewsFromSupabase, type MappedNewsArticle } from "./supabaseNews";
+import { fetchNewsFromSupabase } from "./supabaseNews";
+import {
+  renderClippingHTML,
+  buildClippingGroups,
+  defaultClippingStyles,
+} from "@shared/clippingRenderer";
 
-// ─── Types ──────────────────────────────────────────────────────────
-
-interface ThemeGroup {
-  theme: string;
-  headline: string;
-  summary: string;
-  articles: MappedNewsArticle[];
-}
-
-interface TemplateStyles {
-  headerBg: string;
-  headerTextColor: string;
-  bodyBg: string;
-  bodyTextColor: string;
-  accentColor: string;
-  fontFamily: string;
-  headingFontSize: string;
-  bodyFontSize: string;
-  borderRadius: string;
-  spacing: string;
-  logoText: string;
-}
-
-// ─── Default styles ─────────────────────────────────────────────────
-
-const defaultStyles: TemplateStyles = {
-  headerBg: '#0f172a',
-  headerTextColor: '#ffffff',
-  bodyBg: '#f8fafc',
-  bodyTextColor: '#1e293b',
-  accentColor: '#0284c7',
-  fontFamily: "'Segoe UI', Roboto, sans-serif",
-  headingFontSize: '22px',
-  bodyFontSize: '14px',
-  borderRadius: '8px',
-  spacing: '20px',
-  logoText: 'CLIPPING NEWS',
-};
-
-// ─── HTML Rendering ─────────────────────────────────────────────────
-
-// Categorias de menor relevância que devem aparecer no final
-const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
-
-function buildGroups(articles: MappedNewsArticle[], aiSummaryMap: Record<string, string>): ThemeGroup[] {
-  // Deduplicate by ID
-  const seen = new Set<string>();
-  const unique = articles.filter(a => {
-    if (seen.has(a.id)) return false;
-    seen.add(a.id);
-    return true;
-  });
-
-  const map: Record<string, MappedNewsArticle[]> = {};
-  for (const a of unique) {
-    const t = a.theme || 'Outros Destaques';
-    if (!map[t]) map[t] = [];
-    map[t].push(a);
-  }
-
-  const entries = Object.entries(map);
-
-  // Separar categorias principais das de baixa prioridade
-  const mainEntries = entries.filter(([theme]) => !LOW_PRIORITY_THEMES.includes(theme));
-  const lowEntries = entries.filter(([theme]) => LOW_PRIORITY_THEMES.includes(theme));
-
-  // Ordenar cada grupo por quantidade (decrescente)
-  const sortByCount = (a: [string, MappedNewsArticle[]], b: [string, MappedNewsArticle[]]) => b[1].length - a[1].length;
-  mainEntries.sort(sortByCount);
-  lowEntries.sort(sortByCount);
-
-  // Categorias principais primeiro, baixa prioridade no final
-  return [...mainEntries, ...lowEntries].map(([theme, arts]) => {
-    // Use AI-generated summary from cache if available, otherwise fallback
-    const aiSummary = aiSummaryMap[theme];
-    const fallbackSummary = arts.length > 1
-      ? arts.slice(0, 3).map(a => a.title).join(' | ') + (arts.length > 3 ? ` e mais ${arts.length - 3} matéria${arts.length - 3 > 1 ? 's' : ''}.` : '')
-      : arts[0].source || '';
-
-    return {
-      theme,
-      headline: theme,
-      summary: aiSummary || fallbackSummary,
-      articles: arts,
-    };
-  });
-}
-
-function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: string): string {
-  const themeSections = groups.map((group) => `
-    <tr>
-      <td style="padding:${styles.spacing};">
-        <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:${styles.borderRadius};overflow:hidden;">
-          <tr>
-            <td style="background:${styles.accentColor};padding:14px ${styles.spacing};color:#fff;">
-              <h2 style="margin:0;font-size:${styles.headingFontSize};font-family:${styles.fontFamily};font-weight:700;">${group.theme}</h2>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:${styles.spacing};background:#fff;">
-              <p style="margin:0 0 16px;font-size:${styles.bodyFontSize};color:#64748b;font-family:${styles.fontFamily};line-height:1.5;">${group.summary}</p>
-              ${group.articles.map((article) => `
-                <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;">
-                  <tr>
-                    ${article.image ? `<td width="100" style="vertical-align:top;padding-right:12px;">
-                      <img src="${article.image}" width="100" height="70" style="border-radius:6px;object-fit:cover;display:block;" alt="" />
-                    </td>` : ''}
-                    <td style="vertical-align:top;">
-                      <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
-                      <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
-                        ${article.source} &bull; ${article.published_at}
-                      </div>
-                      ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
-                    </td>
-                  </tr>
-                </table>
-              `).join('')}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  `).join('');
-
-  return `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
-<body style="margin:0;padding:0;background:${styles.bodyBg};font-family:${styles.fontFamily};">
-  <table width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;margin:0 auto;">
-    <tr>
-      <td style="background:${styles.headerBg};padding:24px ${styles.spacing};text-align:center;">
-        <h1 style="margin:0;color:${styles.headerTextColor};font-size:28px;font-family:${styles.fontFamily};letter-spacing:2px;font-weight:800;">${styles.logoText}</h1>
-        <p style="margin:6px 0 0;color:${styles.headerTextColor}99;font-size:13px;font-family:${styles.fontFamily};">${date}</p>
-      </td>
-    </tr>
-    ${themeSections}
-    <tr>
-      <td style="padding:${styles.spacing};text-align:center;">
-        <p style="margin:0;font-size:11px;color:#94a3b8;font-family:${styles.fontFamily};">Este clipping foi gerado automaticamente. Para cancelar o recebimento, entre em contato com o administrador.</p>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-}
+// ─── In-memory lock to prevent concurrent processing of the same schedule ────
+// This prevents duplicate sends when the server restarts exactly at the scheduled time
+// or when checkSchedules() is called twice within the same minute.
+const processingLock = new Set<number>();
 
 // ─── Email Transporter ──────────────────────────────────────────────
 
@@ -171,11 +38,6 @@ function getTransporter() {
     },
   });
 }
-
-// ─── In-memory lock to prevent concurrent processing of the same schedule ────
-// This prevents duplicate sends when the server restarts exactly at the scheduled time
-// or when checkSchedules() is called twice within the same minute.
-const processingLock = new Set<number>();
 
 // ─── Scheduler Logic ────────────────────────────────────────────────
 
@@ -193,6 +55,7 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
     month: '2-digit',
     day: '2-digit',
   });
+  // Same format as ClippingPreviewPage.tsx: weekday + day + month + year
   const brDateFormatter = new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Sao_Paulo',
     weekday: 'long',
@@ -202,8 +65,8 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
   });
 
   return {
-    time: brFormatter.format(now),     // "17:50"
-    date: dateFormatter.format(now),   // "2026-03-02"
+    time: brFormatter.format(now),         // "17:50"
+    date: dateFormatter.format(now),       // "2026-03-02"
     dateFormatted: brDateFormatter.format(now), // "segunda-feira, 02 de março de 2026"
   };
 }
@@ -226,7 +89,6 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
   try {
     // Check if already sent today (re-fetch from DB to get the latest value)
     // This handles the case where the server restarted and the in-memory schedule is stale
-    const { getAllActiveSchedules } = await import('./db');
     const freshSchedules = await getAllActiveSchedules();
     const freshSchedule = freshSchedules.find((s: any) => s.id === schedule.id);
     const lastSentDate = freshSchedule?.lastSentDate ?? schedule.lastSentDate;
@@ -245,7 +107,7 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
 
     for (const gid of effectiveGroupIds) {
       const members = await getGroupMembers(gid);
-      const grp = allGroups.find(g => g.id === gid);
+      const grp = allGroups.find((g: any) => g.id === gid);
       if (grp) groupNames.push(grp.name);
       for (const m of members) {
         if (!seenEmails.has(m.email)) {
@@ -257,6 +119,7 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
 
     if (allMembers.length === 0) {
       console.log(`  ⚠️ Nenhum membro encontrado nos grupos, pulando.`);
+      processingLock.delete(schedule.id);
       return;
     }
 
@@ -266,16 +129,16 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     const articles = await fetchNewsFromSupabase();
     if (articles.length === 0) {
       console.log(`  ⚠️ Nenhuma notícia encontrada no Supabase, pulando envio.`);
+      processingLock.delete(schedule.id);
       return;
     }
 
     // Load AI-generated summaries from cache
-    // The cache stores an Array<{theme: string, summary: string}>, so we convert to a Record<string, string>
-    let aiSummaryMap: Record<string, string> = {};
+    // The cache stores Array<{theme: string, summary: string}>, convert to Record<string, string>
+    const aiSummaryMap: Record<string, string> = {};
     try {
       const cached = await getAiCache('category_summaries');
       if (cached && Array.isArray(cached)) {
-        // Convert array [{theme, summary}] to {theme: summary} map
         for (const item of cached as { theme: string; summary: string }[]) {
           if (item.theme && item.summary) {
             aiSummaryMap[item.theme] = item.summary;
@@ -289,12 +152,13 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
       console.warn(`  ⚠️ Não foi possível carregar resumos da IA:`, e);
     }
 
-    const themeGroups = buildGroups(articles, aiSummaryMap);
-    const html = renderClippingHTML(themeGroups, defaultStyles, currentDateFormatted);
+    // Use the SAME buildClippingGroups and renderClippingHTML as the frontend
+    // This guarantees the scheduled email is 100% identical to the Preview & Envio email
+    const themeGroups = buildClippingGroups(articles, aiSummaryMap);
+    const html = renderClippingHTML(themeGroups, defaultClippingStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;
 
     // Mark as sent BEFORE sending emails to prevent duplicate sends in race conditions
-    // (e.g., server restart at the exact scheduled minute triggers two concurrent runs)
     await updateScheduleLastSent(schedule.id, currentDate);
     console.log(`  📌 lastSentDate atualizado para ${currentDate} (antes do envio)`);
 
@@ -366,14 +230,14 @@ function getCurrentDayOfWeekInBrazil(): number {
 async function checkSchedules() {
   const { time, date, dateFormatted } = getCurrentTimeInBrazil();
   const currentDayOfWeek = getCurrentDayOfWeekInBrazil();
-  
+
   try {
     const activeSchedules = await getAllActiveSchedules();
-    
+
     if (activeSchedules.length === 0) return;
 
     // Find schedules that match current time AND current day of week
-    const matchingSchedules = activeSchedules.filter(s => {
+    const matchingSchedules = activeSchedules.filter((s: any) => {
       // Check time: match against scheduleTimes array (or fallback to scheduleTime)
       const times: string[] = Array.isArray(s.scheduleTimes) && (s.scheduleTimes as string[]).length > 0
         ? (s.scheduleTimes as string[])
@@ -389,7 +253,7 @@ async function checkSchedules() {
 
     if (matchingSchedules.length > 0) {
       console.log(`\n🕐 [${time}] ${matchingSchedules.length} agendamento(s) para disparar agora (dia ${currentDayOfWeek})`);
-      
+
       for (const schedule of matchingSchedules) {
         await processSchedule(schedule, date, dateFormatted);
       }
@@ -407,12 +271,11 @@ export function startScheduler() {
   if (schedulerInterval) {
     clearInterval(schedulerInterval);
   }
-
   console.log('🗓️  Scheduler iniciado - verificando agendamentos a cada 60 segundos (timezone: America/Sao_Paulo)');
-  
+
   // Check immediately on start
   checkSchedules();
-  
+
   // Then check every 60 seconds
   schedulerInterval = setInterval(checkSchedules, 60_000);
 }

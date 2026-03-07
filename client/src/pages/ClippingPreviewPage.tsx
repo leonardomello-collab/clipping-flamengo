@@ -4,58 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { trpc } from '../lib/trpc';
 import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
-import { renderClippingHTML } from '../utils/renderClipping';
-
-// Categorias de menor relevância que devem aparecer no final
-const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
-
-function buildGroupSummary(arts: NewsArticle[]): string {
-  if (arts.length === 1) {
-    return arts[0].conteudo?.substring(0, 120) || arts[0].source || '';
-  }
-  // Listar os títulos das notícias separados por ponto e vírgula
-  const titles = arts.map(a => a.title);
-  if (titles.length <= 3) {
-    return titles.join(' | ');
-  }
-  return titles.slice(0, 3).join(' | ') + ` e mais ${titles.length - 3} matéria${titles.length - 3 > 1 ? 's' : ''}.`;
-}
-
-function buildGroups(articles: NewsArticle[]): ThemeGroup[] {
-  // Deduplicar por ID: cada notícia aparece apenas uma vez
-  const seenIds = new Set<string>();
-  const uniqueArticles = articles.filter((a) => {
-    if (seenIds.has(a.id)) return false;
-    seenIds.add(a.id);
-    return true;
-  });
-
-  const map: Record<string, NewsArticle[]> = {};
-  for (const a of uniqueArticles) {
-    const t = a.theme || 'Outros Destaques';
-    if (!map[t]) map[t] = [];
-    map[t].push(a);
-  }
-
-  const entries = Object.entries(map);
-
-  // Separar categorias principais das de baixa prioridade
-  const mainEntries = entries.filter(([theme]) => !LOW_PRIORITY_THEMES.includes(theme));
-  const lowEntries = entries.filter(([theme]) => LOW_PRIORITY_THEMES.includes(theme));
-
-  // Ordenar cada grupo por quantidade (decrescente)
-  const sortByCount = (a: [string, NewsArticle[]], b: [string, NewsArticle[]]) => b[1].length - a[1].length;
-  mainEntries.sort(sortByCount);
-  lowEntries.sort(sortByCount);
-
-  // Categorias principais primeiro, baixa prioridade no final
-  return [...mainEntries, ...lowEntries].map(([theme, arts]) => ({
-    theme,
-    headline: theme,
-    summary: buildGroupSummary(arts),
-    articles: arts,
-  }));
-}
+import { renderClippingHTML, buildClippingGroups } from '../utils/renderClipping';
 
 export default function ClippingPreviewPage() {
   const { user } = useAuth();
@@ -83,23 +32,20 @@ export default function ClippingPreviewPage() {
   // Buscar resumos do cache do banco (gerados no ciclo de sync do BigQuery)
   const summariesQuery = trpc.news.categorySummaries.useQuery();
 
-  // Build theme groups when news data arrives
+  // Build theme groups when news data or AI summaries arrive
+  // Always rebuild from scratch using the shared buildClippingGroups (same as scheduler)
   useEffect(() => {
     if (!newsQuery.data || newsQuery.data.length === 0) return;
-    const grouped = buildGroups(newsQuery.data as NewsArticle[]);
+    const aiSummaryMap: Record<string, string> = {};
+    if (summariesQuery.data) {
+      for (const s of summariesQuery.data) {
+        aiSummaryMap[s.theme] = s.summary;
+      }
+    }
+    const grouped = buildClippingGroups(newsQuery.data as NewsArticle[], aiSummaryMap);
     setThemeGroups(grouped);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newsQuery.data]);
-
-  // Aplicar resumos do banco quando chegarem
-  useEffect(() => {
-    if (!summariesQuery.data || summariesQuery.data.length === 0) return;
-    const summaryMap = new Map(summariesQuery.data.map(s => [s.theme, s.summary]));
-    setThemeGroups(prev => prev.map(g => ({
-      ...g,
-      summary: summaryMap.get(g.theme) ?? g.summary,
-    })));
-  }, [summariesQuery.data]);
+  }, [newsQuery.data, summariesQuery.data]);
 
   // Render preview in iframe
   useEffect(() => {

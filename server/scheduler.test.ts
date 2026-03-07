@@ -1,75 +1,20 @@
 /**
- * Testes para o scheduler — foco na lógica de buildGroups e uso correto
- * dos resumos de IA do cache (Array<{theme, summary}> → Record<string, string>)
+ * Testes para o scheduler — verifica que buildClippingGroups do shared
+ * funciona corretamente com os resumos de IA e que o scheduler usa a mesma
+ * lógica do frontend (fonte única de verdade em shared/clippingRenderer.ts)
  */
-import { describe, expect, it, vi, beforeEach } from "vitest";
-
-// ─── Tipos internos (duplicados aqui para testar sem exportar do scheduler) ─
-
-interface MappedNewsArticle {
-  id: string;
-  title: string;
-  link: string;
-  source: string;
-  published_at: string;
-  image: string;
-  conteudo: string;
-  theme: string;
-  created_at: string;
-}
-
-interface ThemeGroup {
-  theme: string;
-  headline: string;
-  summary: string;
-  articles: MappedNewsArticle[];
-}
-
-// ─── Funções copiadas do scheduler para teste unitário ───────────────
-
-const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
-
-function buildGroups(articles: MappedNewsArticle[], aiSummaryMap: Record<string, string>): ThemeGroup[] {
-  const seen = new Set<string>();
-  const unique = articles.filter(a => {
-    if (seen.has(a.id)) return false;
-    seen.add(a.id);
-    return true;
-  });
-
-  const map: Record<string, MappedNewsArticle[]> = {};
-  for (const a of unique) {
-    const t = a.theme || 'Outros Destaques';
-    if (!map[t]) map[t] = [];
-    map[t].push(a);
-  }
-
-  const entries = Object.entries(map);
-  const mainEntries = entries.filter(([theme]) => !LOW_PRIORITY_THEMES.includes(theme));
-  const lowEntries = entries.filter(([theme]) => LOW_PRIORITY_THEMES.includes(theme));
-
-  const sortByCount = (a: [string, MappedNewsArticle[]], b: [string, MappedNewsArticle[]]) => b[1].length - a[1].length;
-  mainEntries.sort(sortByCount);
-  lowEntries.sort(sortByCount);
-
-  return [...mainEntries, ...lowEntries].map(([theme, arts]) => {
-    const aiSummary = aiSummaryMap[theme];
-    const fallbackSummary = arts.length > 1
-      ? arts.slice(0, 3).map(a => a.title).join(' | ') + (arts.length > 3 ? ` e mais ${arts.length - 3} matéria${arts.length - 3 > 1 ? 's' : ''}.` : '')
-      : arts[0].source || '';
-
-    return {
-      theme,
-      headline: theme,
-      summary: aiSummary || fallbackSummary,
-      articles: arts,
-    };
-  });
-}
+import { describe, expect, it } from "vitest";
+import {
+  buildClippingGroups,
+  renderClippingHTML,
+  defaultClippingStyles,
+  LOW_PRIORITY_THEMES,
+  type ClippingArticle,
+} from "@shared/clippingRenderer";
 
 // ─── Helpers ─────────────────────────────────────────────────────────
 
-function makeArticle(overrides: Partial<MappedNewsArticle> = {}): MappedNewsArticle {
+function makeArticle(overrides: Partial<ClippingArticle> = {}): ClippingArticle {
   return {
     id: `art-${Math.random()}`,
     title: 'Título da notícia',
@@ -86,7 +31,7 @@ function makeArticle(overrides: Partial<MappedNewsArticle> = {}): MappedNewsArti
 
 // ─── Testes ───────────────────────────────────────────────────────────
 
-describe("scheduler.buildGroups", () => {
+describe("shared/clippingRenderer.buildClippingGroups", () => {
   it("usa resumo de IA quando disponível no mapa", () => {
     const articles = [
       makeArticle({ id: "1", theme: "Filipe Luís" }),
@@ -94,7 +39,7 @@ describe("scheduler.buildGroups", () => {
     ];
     const aiSummaryMap = { "Filipe Luís": "Resumo narrativo gerado pela IA sobre Filipe Luís." };
 
-    const groups = buildGroups(articles, aiSummaryMap);
+    const groups = buildClippingGroups(articles, aiSummaryMap);
 
     expect(groups).toHaveLength(1);
     expect(groups[0].theme).toBe("Filipe Luís");
@@ -108,7 +53,7 @@ describe("scheduler.buildGroups", () => {
     ];
     const aiSummaryMap = {}; // sem resumo para "Mercado"
 
-    const groups = buildGroups(articles, aiSummaryMap);
+    const groups = buildClippingGroups(articles, aiSummaryMap);
 
     expect(groups[0].summary).toBe("Notícia A | Notícia B");
   });
@@ -120,7 +65,7 @@ describe("scheduler.buildGroups", () => {
       { theme: "Final do Carioca", summary: "Resumo sobre a Final do Carioca." },
     ];
 
-    // Conversão que o scheduler deve fazer
+    // Conversão que o scheduler faz antes de chamar buildClippingGroups
     const aiSummaryMap: Record<string, string> = {};
     for (const item of cachedArray) {
       if (item.theme && item.summary) {
@@ -140,7 +85,7 @@ describe("scheduler.buildGroups", () => {
       makeArticle({ id: "unique", theme: "Tema A" }),
     ];
 
-    const groups = buildGroups(articles, {});
+    const groups = buildClippingGroups(articles, {});
     expect(groups[0].articles).toHaveLength(2);
   });
 
@@ -152,7 +97,7 @@ describe("scheduler.buildGroups", () => {
       makeArticle({ id: "4", theme: "Final do Carioca" }),
     ];
 
-    const groups = buildGroups(articles, {});
+    const groups = buildClippingGroups(articles, {});
     const themes = groups.map(g => g.theme);
 
     // Outros Assuntos e Outros Destaques devem estar no final
@@ -173,7 +118,7 @@ describe("scheduler.buildGroups", () => {
       makeArticle({ id: "6", theme: "Médio" }),
     ];
 
-    const groups = buildGroups(articles, {});
+    const groups = buildClippingGroups(articles, {});
     const themes = groups.map(g => g.theme);
 
     expect(themes[0]).toBe("Grande");   // 3 artigos
@@ -181,12 +126,23 @@ describe("scheduler.buildGroups", () => {
     expect(themes[2]).toBe("Pequeno");  // 1 artigo
   });
 
-  it("usa source como fallback quando há apenas 1 artigo no tema", () => {
+  it("usa conteudo como fallback quando há apenas 1 artigo no tema", () => {
     const articles = [
-      makeArticle({ id: "1", theme: "Único", source: "Globo Esporte", title: "Notícia única" }),
+      makeArticle({ id: "1", theme: "Único", source: "Globo Esporte", conteudo: "Texto do conteúdo da notícia", title: "Notícia única" }),
     ];
 
-    const groups = buildGroups(articles, {});
+    const groups = buildClippingGroups(articles, {});
+    // Fallback para 1 artigo: usa conteudo.substring(0, 120)
+    expect(groups[0].summary).toBe("Texto do conteúdo da notícia");
+  });
+
+  it("usa source como fallback quando há 1 artigo sem conteudo", () => {
+    const articles = [
+      makeArticle({ id: "1", theme: "Único", source: "Globo Esporte", conteudo: "", title: "Notícia única" }),
+    ];
+
+    const groups = buildClippingGroups(articles, {});
+    // Quando conteudo está vazio, usa source
     expect(groups[0].summary).toBe("Globo Esporte");
   });
 
@@ -196,7 +152,27 @@ describe("scheduler.buildGroups", () => {
       makeArticle({ id: "2", theme: "" }),
     ];
 
-    const groups = buildGroups(articles, {});
+    const groups = buildClippingGroups(articles, {});
     expect(groups[0].theme).toBe("Outros Destaques");
+  });
+});
+
+describe("shared/clippingRenderer.renderClippingHTML", () => {
+  it("gera HTML com o mesmo formato para frontend e backend (fonte única)", () => {
+    const articles = [
+      makeArticle({ id: "1", theme: "Filipe Luís", title: "Notícia sobre Filipe Luís", source: "Globo" }),
+    ];
+    const aiSummaryMap = { "Filipe Luís": "Resumo da IA sobre Filipe Luís." };
+    const groups = buildClippingGroups(articles, aiSummaryMap);
+    const html = renderClippingHTML(groups, defaultClippingStyles, "segunda-feira, 07 de março de 2026");
+
+    // Verifica elementos essenciais do HTML
+    expect(html).toContain("CLIPPING NEWS");
+    expect(html).toContain("segunda-feira, 07 de março de 2026");
+    expect(html).toContain("Filipe Luís");
+    expect(html).toContain("Resumo da IA sobre Filipe Luís.");
+    expect(html).toContain("Notícia sobre Filipe Luís");
+    expect(html).toContain("Globo");
+    expect(html).toContain("Este clipping foi gerado automaticamente");
   });
 });
