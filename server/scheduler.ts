@@ -55,9 +55,10 @@ const defaultStyles: TemplateStyles = {
 
 // ─── HTML Rendering ─────────────────────────────────────────────────
 
-const OUTROS_KEYWORDS = ['outros assuntos', 'outros destaques', 'outros'];
+// Categorias de menor relevância que devem aparecer no final
+const LOW_PRIORITY_THEMES = ['Outros Assuntos', 'Outros Destaques'];
 
-function buildGroups(articles: MappedNewsArticle[], aiSummaries?: Record<string, string>): ThemeGroup[] {
+function buildGroups(articles: MappedNewsArticle[], aiSummaryMap: Record<string, string>): ThemeGroup[] {
   // Deduplicate by ID
   const seen = new Set<string>();
   const unique = articles.filter(a => {
@@ -68,29 +69,37 @@ function buildGroups(articles: MappedNewsArticle[], aiSummaries?: Record<string,
 
   const map: Record<string, MappedNewsArticle[]> = {};
   for (const a of unique) {
-    const t = a.theme || 'Geral';
+    const t = a.theme || 'Outros Destaques';
     if (!map[t]) map[t] = [];
     map[t].push(a);
   }
 
-  return Object.entries(map)
-    .sort((a, b) => {
-      const aIsOther = OUTROS_KEYWORDS.some(k => a[0].toLowerCase().includes(k));
-      const bIsOther = OUTROS_KEYWORDS.some(k => b[0].toLowerCase().includes(k));
-      if (aIsOther && !bIsOther) return 1;
-      if (!aIsOther && bIsOther) return -1;
-      return b[1].length - a[1].length;
-    })
-    .map(([theme, arts]) => {
-      // Use AI-generated summary from cache if available
-      const aiSummary = aiSummaries?.[theme];
-      return {
-        theme,
-        headline: arts[0].title,
-        summary: aiSummary || (arts.length > 1 ? `${arts.length} notícias sobre ${theme}.` : arts[0].source),
-        articles: arts,
-      };
-    });
+  const entries = Object.entries(map);
+
+  // Separar categorias principais das de baixa prioridade
+  const mainEntries = entries.filter(([theme]) => !LOW_PRIORITY_THEMES.includes(theme));
+  const lowEntries = entries.filter(([theme]) => LOW_PRIORITY_THEMES.includes(theme));
+
+  // Ordenar cada grupo por quantidade (decrescente)
+  const sortByCount = (a: [string, MappedNewsArticle[]], b: [string, MappedNewsArticle[]]) => b[1].length - a[1].length;
+  mainEntries.sort(sortByCount);
+  lowEntries.sort(sortByCount);
+
+  // Categorias principais primeiro, baixa prioridade no final
+  return [...mainEntries, ...lowEntries].map(([theme, arts]) => {
+    // Use AI-generated summary from cache if available, otherwise fallback
+    const aiSummary = aiSummaryMap[theme];
+    const fallbackSummary = arts.length > 1
+      ? arts.slice(0, 3).map(a => a.title).join(' | ') + (arts.length > 3 ? ` e mais ${arts.length - 3} matéria${arts.length - 3 > 1 ? 's' : ''}.` : '')
+      : arts[0].source || '';
+
+    return {
+      theme,
+      headline: theme,
+      summary: aiSummary || fallbackSummary,
+      articles: arts,
+    };
+  });
 }
 
 function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: string): string {
@@ -105,7 +114,6 @@ function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: 
           </tr>
           <tr>
             <td style="padding:${styles.spacing};background:#fff;">
-              <h3 style="margin:0 0 8px;font-size:17px;color:${styles.bodyTextColor};font-family:${styles.fontFamily};font-weight:700;">${group.headline}</h3>
               <p style="margin:0 0 16px;font-size:${styles.bodyFontSize};color:#64748b;font-family:${styles.fontFamily};line-height:1.5;">${group.summary}</p>
               ${group.articles.map((article) => `
                 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;border-bottom:1px solid #f1f5f9;padding-bottom:12px;">
@@ -116,7 +124,7 @@ function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: 
                     <td style="vertical-align:top;">
                       <a href="${article.link}" style="color:${styles.accentColor};text-decoration:none;font-weight:600;font-size:${styles.bodyFontSize};font-family:${styles.fontFamily};">${article.title}</a>
                       <div style="margin-top:4px;font-size:12px;color:#94a3b8;font-family:${styles.fontFamily};">
-                        ${article.source} &bull; ${new Date(article.published_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        ${article.source} &bull; ${article.published_at}
                       </div>
                       ${article.conteudo ? `<p style="margin:4px 0 0;font-size:12px;color:#64748b;font-family:${styles.fontFamily};line-height:1.4;">${article.conteudo.substring(0, 200)}${article.conteudo.length > 200 ? '...' : ''}</p>` : ''}
                     </td>
@@ -182,6 +190,7 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
   });
   const brDateFormatter = new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Sao_Paulo',
+    weekday: 'long',
     day: '2-digit',
     month: 'long',
     year: 'numeric',
@@ -190,7 +199,7 @@ function getCurrentTimeInBrazil(): { time: string; date: string; dateFormatted: 
   return {
     time: brFormatter.format(now),     // "17:50"
     date: dateFormatter.format(now),   // "2026-03-02"
-    dateFormatted: brDateFormatter.format(now), // "02 de março de 2026"
+    dateFormatted: brDateFormatter.format(now), // "segunda-feira, 02 de março de 2026"
   };
 }
 
@@ -242,18 +251,26 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     }
 
     // Load AI-generated summaries from cache
-    let aiSummaries: Record<string, string> | undefined;
+    // The cache stores an Array<{theme: string, summary: string}>, so we convert to a Record<string, string>
+    let aiSummaryMap: Record<string, string> = {};
     try {
       const cached = await getAiCache('category_summaries');
-      if (cached && typeof cached === 'object') {
-        aiSummaries = cached as Record<string, string>;
-        console.log(`  🧠 Resumos da IA carregados do cache (${Object.keys(aiSummaries).length} temas)`);
+      if (cached && Array.isArray(cached)) {
+        // Convert array [{theme, summary}] to {theme: summary} map
+        for (const item of cached as { theme: string; summary: string }[]) {
+          if (item.theme && item.summary) {
+            aiSummaryMap[item.theme] = item.summary;
+          }
+        }
+        console.log(`  🧠 Resumos da IA carregados do cache (${Object.keys(aiSummaryMap).length} temas)`);
+      } else {
+        console.log(`  ℹ️ Nenhum resumo de IA encontrado no cache, usando fallback.`);
       }
     } catch (e) {
       console.warn(`  ⚠️ Não foi possível carregar resumos da IA:`, e);
     }
 
-    const themeGroups = buildGroups(articles, aiSummaries);
+    const themeGroups = buildGroups(articles, aiSummaryMap);
     const html = renderClippingHTML(themeGroups, defaultStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;
 

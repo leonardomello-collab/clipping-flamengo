@@ -56,3 +56,6 @@
 - [x] Agendamento: formulário sem horário pré-selecionado (campo vazio por padrão)
 - [x] Agendamento: seleção de grupos em dropdown multi-select suspenso
 - [x] Agendamento: email do scheduler deve incluir resumos de temas (igual ao Preview & Envio)
+- [x] Agendamento: email enviado pelo scheduler deve ser idêntico ao email de teste do Preview & Envio
+- [x] Corrigir conversão de Array<{theme,summary}> para Record<string,string> no scheduler (bug que causava resumos genéricos em vez de IA)
+- [x] Adicionar 8 testes vitest para o scheduler (buildGroups, deduplicação, ordenação, fallback)
