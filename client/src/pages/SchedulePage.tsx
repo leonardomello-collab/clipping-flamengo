@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Plus, Trash2, Clock, X, Power, Info, Calendar, Users, Check } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Plus, Trash2, Clock, X, Power, Info, Calendar, Users, ChevronDown, Check } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { trpc } from '../lib/trpc';
 
@@ -13,7 +13,7 @@ const DAYS = [
   { label: 'Sáb', value: 6 },
 ];
 
-const WEEKDAYS = [1, 2, 3, 4, 5]; // Seg–Sex
+const WEEKDAYS = [1, 2, 3, 4, 5];
 const EVERYDAY = [0, 1, 2, 3, 4, 5, 6];
 
 function formatDays(days: number[] | null | undefined): string {
@@ -25,10 +25,87 @@ function formatDays(days: number[] | null | undefined): string {
   return sorted.map(d => DAYS.find(x => x.value === d)?.label ?? d).join(', ');
 }
 
-function formatTimes(times: string[] | null | undefined, fallback: string): string {
-  if (!times || times.length === 0) return fallback;
-  return times.join(', ');
+// ─── Multi-select dropdown component ────────────────────────────────
+
+interface Group { id: number; name: string }
+
+function MultiGroupSelect({
+  groups,
+  selectedIds,
+  onChange,
+}: {
+  groups: Group[];
+  selectedIds: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  function toggle(id: number) {
+    onChange(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]);
+  }
+
+  const label = selectedIds.length === 0
+    ? 'Selecione os grupos...'
+    : selectedIds.length === 1
+      ? groups.find(g => g.id === selectedIds[0])?.name ?? 'Grupo selecionado'
+      : `${selectedIds.length} grupos selecionados`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border text-sm transition-colors ${
+          open ? 'border-sky-400 bg-white' : 'border-slate-200 bg-slate-50 hover:border-sky-300'
+        } ${selectedIds.length === 0 ? 'text-slate-400' : 'text-slate-700'}`}
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown size={15} className={`flex-shrink-0 ml-2 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
+          {groups.length === 0 ? (
+            <div className="px-3 py-3 text-xs text-slate-400 italic">Nenhum grupo criado.</div>
+          ) : (
+            <div className="max-h-52 overflow-y-auto">
+              {groups.map(g => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => toggle(g.id)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left transition-colors hover:bg-sky-50 ${
+                    selectedIds.includes(g.id) ? 'bg-sky-50 text-sky-800' : 'text-slate-700'
+                  }`}
+                >
+                  <span className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border transition-colors ${
+                    selectedIds.includes(g.id) ? 'bg-sky-600 border-sky-600' : 'border-slate-300'
+                  }`}>
+                    {selectedIds.includes(g.id) && <Check size={10} className="text-white" />}
+                  </span>
+                  <span className="font-medium">{g.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
+
+// ─── Main Page ───────────────────────────────────────────────────────
 
 export default function SchedulePage() {
   const { user } = useAuth();
@@ -36,9 +113,9 @@ export default function SchedulePage() {
 
   const [showForm, setShowForm] = useState(false);
 
-  // Form state
+  // Form state — horário vazio por padrão
   const [selectedDays, setSelectedDays] = useState<number[]>(WEEKDAYS);
-  const [times, setTimes] = useState<string[]>(['08:00']);
+  const [times, setTimes] = useState<string[]>([]);
   const [newTime, setNewTime] = useState('08:00');
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
   const [error, setError] = useState('');
@@ -70,7 +147,7 @@ export default function SchedulePage() {
   function resetForm() {
     setShowForm(false);
     setSelectedDays(WEEKDAYS);
-    setTimes(['08:00']);
+    setTimes([]);
     setNewTime('08:00');
     setSelectedGroupIds([]);
     setError('');
@@ -82,20 +159,14 @@ export default function SchedulePage() {
     );
   }
 
-  function toggleGroup(id: number) {
-    setSelectedGroupIds(prev =>
-      prev.includes(id) ? prev.filter(g => g !== id) : [...prev, id]
-    );
-  }
-
   function addTime() {
-    if (!times.includes(newTime)) {
+    if (newTime && !times.includes(newTime)) {
       setTimes(prev => [...prev, newTime].sort());
     }
   }
 
   function removeTime(t: string) {
-    if (times.length > 1) setTimes(prev => prev.filter(x => x !== t));
+    setTimes(prev => prev.filter(x => x !== t));
   }
 
   function setPresetDays(preset: 'all' | 'weekdays' | 'weekend') {
@@ -114,6 +185,10 @@ export default function SchedulePage() {
     }
     if (times.length === 0) {
       setError('Adicione pelo menos um horário.');
+      return;
+    }
+    if (selectedDays.length === 0) {
+      setError('Selecione pelo menos um dia da semana.');
       return;
     }
 
@@ -207,18 +282,18 @@ export default function SchedulePage() {
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5 mb-2">
               <Clock size={13} /> Horários de envio
             </label>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {times.map(t => (
-                <span key={t} className="flex items-center gap-1 px-2.5 py-1 bg-sky-50 border border-sky-200 rounded-full text-sky-700 text-sm font-medium">
-                  {t}
-                  {times.length > 1 && (
+            {times.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {times.map(t => (
+                  <span key={t} className="flex items-center gap-1 px-2.5 py-1 bg-sky-50 border border-sky-200 rounded-full text-sky-700 text-sm font-medium">
+                    {t}
                     <button type="button" onClick={() => removeTime(t)} className="text-sky-400 hover:text-red-500 ml-0.5">
                       <X size={12} />
                     </button>
-                  )}
-                </span>
-              ))}
-            </div>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <input
                 type="time"
@@ -234,35 +309,30 @@ export default function SchedulePage() {
                 <Plus size={14} /> Adicionar horário
               </button>
             </div>
+            {times.length === 0 && (
+              <p className="text-xs text-slate-400 mt-1">Nenhum horário adicionado ainda.</p>
+            )}
           </div>
 
-          {/* Groups */}
+          {/* Groups — dropdown multi-select */}
           <div>
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide flex items-center gap-1.5 mb-2">
               <Users size={13} /> Grupos de destinatários
             </label>
-            {groups.length === 0 ? (
-              <p className="text-xs text-slate-400 italic">Nenhum grupo criado. Crie um na aba "Grupos de Email" primeiro.</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                {groups.map(g => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => toggleGroup(g.id)}
-                    className={`flex items-center gap-2 px-3 py-2.5 rounded-lg border text-sm text-left transition-colors ${
-                      selectedGroupIds.includes(g.id)
-                        ? 'bg-sky-50 border-sky-400 text-sky-800'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-sky-300'
-                    }`}
-                  >
-                    <span className={`w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border ${
-                      selectedGroupIds.includes(g.id) ? 'bg-sky-600 border-sky-600' : 'border-slate-300'
-                    }`}>
-                      {selectedGroupIds.includes(g.id) && <Check size={10} className="text-white" />}
-                    </span>
-                    <span className="truncate font-medium">{g.name}</span>
-                  </button>
+            <MultiGroupSelect
+              groups={groups}
+              selectedIds={selectedGroupIds}
+              onChange={setSelectedGroupIds}
+            />
+            {selectedGroupIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {selectedGroupIds.map(id => (
+                  <span key={id} className="flex items-center gap-1 px-2 py-0.5 bg-sky-50 border border-sky-200 rounded-full text-sky-700 text-xs font-medium">
+                    {getGroupName(id)}
+                    <button type="button" onClick={() => setSelectedGroupIds(prev => prev.filter(x => x !== id))} className="text-sky-400 hover:text-red-500">
+                      <X size={10} />
+                    </button>
+                  </span>
                 ))}
               </div>
             )}
@@ -272,7 +342,7 @@ export default function SchedulePage() {
 
           <button
             type="submit"
-            disabled={createMut.isPending || selectedDays.length === 0}
+            disabled={createMut.isPending || selectedDays.length === 0 || times.length === 0 || selectedGroupIds.length === 0}
             className="px-6 py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 text-sm font-medium transition-colors disabled:opacity-50"
           >
             {createMut.isPending ? 'Criando...' : 'Criar Agendamento'}
@@ -312,7 +382,6 @@ export default function SchedulePage() {
                     <Clock size={18} className={schedule.isActive ? 'text-sky-600' : 'text-slate-400'} />
                   </div>
                   <div className="min-w-0">
-                    {/* Times */}
                     <div className="flex flex-wrap gap-1.5 mb-1">
                       {scheduleTimes.map(t => (
                         <span key={t} className={`text-sm font-bold px-2 py-0.5 rounded-full ${
@@ -320,12 +389,10 @@ export default function SchedulePage() {
                         }`}>{t}</span>
                       ))}
                     </div>
-                    {/* Days */}
                     <p className="text-xs text-slate-500 flex items-center gap-1">
                       <Calendar size={11} />
                       {formatDays(daysOfWeek)}
                     </p>
-                    {/* Groups */}
                     <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                       <Users size={11} />
                       {getGroupNames(schedule)}

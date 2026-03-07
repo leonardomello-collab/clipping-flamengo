@@ -53,3 +53,6 @@
 - [x] Agendamento: suporte a múltiplos horários por agendamento
 - [x] Agendamento: seleção de múltiplos grupos de email por agendamento
 - [x] Agendamento: redesenhar SchedulePage com nova interface de seleção
+- [x] Agendamento: formulário sem horário pré-selecionado (campo vazio por padrão)
+- [x] Agendamento: seleção de grupos em dropdown multi-select suspenso
+- [x] Agendamento: email do scheduler deve incluir resumos de temas (igual ao Preview & Envio)

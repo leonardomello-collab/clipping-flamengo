@@ -10,6 +10,7 @@ import {
   getEmailGroups,
   updateScheduleLastSent,
   createSendHistory,
+  getAiCache,
 } from "./db";
 import { fetchNewsFromSupabase, type MappedNewsArticle } from "./supabaseNews";
 
@@ -54,23 +55,42 @@ const defaultStyles: TemplateStyles = {
 
 // ─── HTML Rendering ─────────────────────────────────────────────────
 
-function buildGroups(articles: MappedNewsArticle[]): ThemeGroup[] {
+const OUTROS_KEYWORDS = ['outros assuntos', 'outros destaques', 'outros'];
+
+function buildGroups(articles: MappedNewsArticle[], aiSummaries?: Record<string, string>): ThemeGroup[] {
+  // Deduplicate by ID
+  const seen = new Set<string>();
+  const unique = articles.filter(a => {
+    if (seen.has(a.id)) return false;
+    seen.add(a.id);
+    return true;
+  });
+
   const map: Record<string, MappedNewsArticle[]> = {};
-  for (const a of articles) {
+  for (const a of unique) {
     const t = a.theme || 'Geral';
     if (!map[t]) map[t] = [];
     map[t].push(a);
   }
+
   return Object.entries(map)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([theme, arts]) => ({
-      theme,
-      headline: arts[0].title,
-      summary: arts.length > 1
-        ? `${arts.length} notícias sobre ${theme}.`
-        : arts[0].source,
-      articles: arts,
-    }));
+    .sort((a, b) => {
+      const aIsOther = OUTROS_KEYWORDS.some(k => a[0].toLowerCase().includes(k));
+      const bIsOther = OUTROS_KEYWORDS.some(k => b[0].toLowerCase().includes(k));
+      if (aIsOther && !bIsOther) return 1;
+      if (!aIsOther && bIsOther) return -1;
+      return b[1].length - a[1].length;
+    })
+    .map(([theme, arts]) => {
+      // Use AI-generated summary from cache if available
+      const aiSummary = aiSummaries?.[theme];
+      return {
+        theme,
+        headline: arts[0].title,
+        summary: aiSummary || (arts.length > 1 ? `${arts.length} notícias sobre ${theme}.` : arts[0].source),
+        articles: arts,
+      };
+    });
 }
 
 function renderClippingHTML(groups: ThemeGroup[], styles: TemplateStyles, date: string): string {
@@ -220,7 +240,20 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
       console.log(`  ⚠️ Nenhuma notícia encontrada no Supabase, pulando envio.`);
       return;
     }
-    const themeGroups = buildGroups(articles);
+
+    // Load AI-generated summaries from cache
+    let aiSummaries: Record<string, string> | undefined;
+    try {
+      const cached = await getAiCache('category_summaries');
+      if (cached && typeof cached === 'object') {
+        aiSummaries = cached as Record<string, string>;
+        console.log(`  🧠 Resumos da IA carregados do cache (${Object.keys(aiSummaries).length} temas)`);
+      }
+    } catch (e) {
+      console.warn(`  ⚠️ Não foi possível carregar resumos da IA:`, e);
+    }
+
+    const themeGroups = buildGroups(articles, aiSummaries);
     const html = renderClippingHTML(themeGroups, defaultStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;
 
