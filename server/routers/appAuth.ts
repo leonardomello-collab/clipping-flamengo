@@ -69,8 +69,10 @@ function getSessionToken(req: any): string | undefined {
 function setSessionCookie(res: any, token: string) {
   res.cookie(JWT_COOKIE, token, {
     httpOnly: true,
+    // In production behind HTTPS proxy: use Secure + SameSite=None
+    // In development (HTTP): use SameSite=Lax without Secure
     secure: ENV.isProduction,
-    sameSite: "lax",
+    sameSite: ENV.isProduction ? "none" : "lax",
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     path: "/",
   });
