@@ -15,6 +15,7 @@ import { fetchNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
 import { createEmailTransporter, sendClippingEmail } from "./emailSender";
 import { appAuthRouter } from "./routers/appAuth";
+import { storagePut } from "./storage";
 
 // Transporter compartilhado com configuração anti-spam
 const transporter = createEmailTransporter();
@@ -206,7 +207,7 @@ export const appRouter = router({
       }),
   }),
 
-  // ─── Template Styles ──────────────────────────────────────────────
+  // ─── Template Styles ──────────────────────────────────────────────────
   template: router({
     getStyles: publicProcedure.query(async () => {
       const cached = await getAiCache("template_styles");
@@ -218,8 +219,24 @@ export const appRouter = router({
         await setAiCache("template_styles", input);
         return { success: true };
       }),
+    /**
+     * Recebe a imagem do cabeçalho em base64 e faz upload para o S3.
+     * Retorna a URL pública da imagem.
+     */
+    uploadHeaderImage: publicProcedure
+      .input(z.object({
+        base64: z.string(), // data:image/...;base64,...
+        mimeType: z.string().default('image/jpeg'),
+      }))
+      .mutation(async ({ input }) => {
+        const base64Data = input.base64.replace(/^data:[^;]+;base64,/, '');
+        const buffer = Buffer.from(base64Data, 'base64');
+        const ext = input.mimeType.split('/')[1] ?? 'jpg';
+        const key = `template-headers/header-${Date.now()}.${ext}`;
+        const { url } = await storagePut(key, buffer, input.mimeType);
+        return { url };
+      }),
   }),
-
   // ─── Email Send ──────────────────────────────────────────────────
   email: router({
     send: publicProcedure

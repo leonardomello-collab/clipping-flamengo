@@ -99,3 +99,4 @@
 - [x] Convites: expiração em 72h (campo expiresAt no schema)
 - [x] Convites: bloquear convite já utilizado (campo usedAt/usedBy)
 - [x] Convites: listar convites ativos na página de usuários com opção de deleção
+- [x] Template: reformular cabeçalho — banner de imagem 21:9 com upload/drag-drop para S3, data/hora de envio em fundo branco abaixo; fallback para cabeçalho texto quando sem imagem

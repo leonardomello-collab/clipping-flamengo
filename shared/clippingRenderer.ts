@@ -28,8 +28,7 @@ export interface ClippingThemeGroup {
 }
 
 export interface ClippingTemplateStyles {
-  headerBg: string;
-  headerTextColor: string;
+  headerImageUrl?: string; // URL da imagem 21:9 do cabeçalho (novo formato)
   bodyBg: string;
   bodyTextColor: string;
   accentColor: string;
@@ -38,14 +37,16 @@ export interface ClippingTemplateStyles {
   bodyFontSize: string;
   borderRadius: string;
   spacing: string;
-  logoText: string;
+  // Campos legados mantidos para compatibilidade
+  headerBg?: string;
+  headerTextColor?: string;
+  logoText?: string;
 }
 
 // ─── Default styles ──────────────────────────────────────────────────────────
 
 export const defaultClippingStyles: ClippingTemplateStyles = {
-  headerBg: '#0f172a',
-  headerTextColor: '#ffffff',
+  headerImageUrl: '',
   bodyBg: '#f8fafc',
   bodyTextColor: '#1e293b',
   accentColor: '#0284c7',
@@ -54,7 +55,6 @@ export const defaultClippingStyles: ClippingTemplateStyles = {
   bodyFontSize: '14px',
   borderRadius: '8px',
   spacing: '20px',
-  logoText: 'CLIPPING NEWS',
 };
 
 // ─── Low-priority themes (appear last) ──────────────────────────────────────
@@ -185,15 +185,28 @@ export function renderClippingHTML(
     )
     .join('');
 
+  // Cabeçalho: imagem 21:9 (se configurada) + faixa de data/hora em fundo branco
+  const headerImageRow = styles.headerImageUrl
+    ? `<tr>
+      <td style="padding:0;line-height:0;">
+        <img src="${styles.headerImageUrl}" width="680" alt="Cabeçalho" style="display:block;width:100%;max-width:680px;height:auto;aspect-ratio:21/9;object-fit:cover;" />
+      </td>
+    </tr>`
+    : `<tr>
+      <td style="background:${styles.headerBg ?? '#0f172a'};padding:24px ${styles.spacing};text-align:center;">
+        <h1 style="margin:0;color:${styles.headerTextColor ?? '#ffffff'};font-size:28px;font-family:${styles.fontFamily};letter-spacing:2px;font-weight:800;">${styles.logoText ?? 'CLIPPING NEWS'}</h1>
+      </td>
+    </tr>`;
+
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
 <body style="margin:0;padding:0;background:${styles.bodyBg};font-family:${styles.fontFamily};">
   <table width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;margin:0 auto;">
+    ${headerImageRow}
     <tr>
-      <td style="background:${styles.headerBg};padding:24px ${styles.spacing};text-align:center;">
-        <h1 style="margin:0;color:${styles.headerTextColor};font-size:28px;font-family:${styles.fontFamily};letter-spacing:2px;font-weight:800;">${styles.logoText}</h1>
-        <p style="margin:6px 0 0;color:${styles.headerTextColor}99;font-size:13px;font-family:${styles.fontFamily};">${date}</p>
+      <td style="background:#ffffff;padding:12px ${styles.spacing};text-align:center;border-bottom:1px solid #e2e8f0;">
+        <p style="margin:0;font-size:13px;color:#64748b;font-family:${styles.fontFamily};">${date}</p>
       </td>
     </tr>
     ${themeSections}

@@ -28,8 +28,7 @@ export interface ClippingTemplate {
 }
 
 export interface TemplateStyles {
-  headerBg: string;
-  headerTextColor: string;
+  headerImageUrl: string; // URL da imagem 21:9 do cabeçalho
   bodyBg: string;
   bodyTextColor: string;
   accentColor: string;
@@ -38,7 +37,10 @@ export interface TemplateStyles {
   bodyFontSize: string;
   borderRadius: string;
   spacing: string;
-  logoText: string;
+  // Campos legados mantidos para compatibilidade com dados salvos anteriormente
+  headerBg?: string;
+  headerTextColor?: string;
+  logoText?: string;
 }
 
 export interface EmailGroup {

@@ -1,8 +1,7 @@
 import type { TemplateStyles } from '../types';
 
 export const defaultStyles: TemplateStyles = {
-  headerBg: '#0f172a',
-  headerTextColor: '#ffffff',
+  headerImageUrl: '',
   bodyBg: '#f8fafc',
   bodyTextColor: '#1e293b',
   accentColor: '#0284c7',
@@ -11,5 +10,4 @@ export const defaultStyles: TemplateStyles = {
   bodyFontSize: '14px',
   borderRadius: '8px',
   spacing: '20px',
-  logoText: 'CLIPPING NEWS',
 };
