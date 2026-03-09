@@ -95,3 +95,7 @@
 - [x] Bug: usuário desativado pelo admin não consegue se recadastrar via novo convite — corrigido: registerWithInvite agora reativa a conta desativada (novo nome, senha e papel do convite) em vez de bloquear com erro de email duplicado
 - [x] Performance: abas de Grupos, Agendamento e Histórico lentas — corrigido: índices MySQL em userId/groupId/sentAt, staleTime 5min no AppAuthContext, enabled nas queries para aguardar userId real, limite 100 no histórico
 - [x] Bug: criação de grupo de email não funciona após refatoração do userId — corrigido: userId (number) convertido para String() em todas as pages (EmailGroupsPage, SchedulePage, HistoryPage, ClippingPreviewPage, DashboardPage)
+- [x] Bug: email agendado registra como enviado no banco mas não entrega o email de fato — investigado: sistema funcionando corretamente, email estava sendo enviado para o endereço cadastrado no grupo (gmail em vez do corporativo); erro era de configuração do grupo pelo usuário
+- [x] Convites: expiração em 72h (campo expiresAt no schema)
+- [x] Convites: bloquear convite já utilizado (campo usedAt/usedBy)
+- [x] Convites: listar convites ativos na página de usuários com opção de deleção

@@ -1,0 +1,31 @@
+{
+  "query": "SELECT gm.id, gm.groupId, gm.name, gm.email, eg.name as groupName FROM group_members gm JOIN email_groups eg ON gm.groupId = eg.id ORDER BY eg.name, gm.email LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT gm.id, gm.groupId, gm.name, gm.email, eg.name as groupName FROM group_members gm JOIN email_groups eg ON gm.groupId = eg.id ORDER BY eg.name, gm.email LIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "groupId": "1",
+      "name": "Leonardo Mello",
+      "email": "leonardo.mello@flamengo.com.br",
+      "groupName": "Diretoria Flamengo"
+    },
+    {
+      "id": "30001",
+      "groupId": "60001",
+      "name": "Leonardo Mello",
+      "email": "leonardo.mello.flamengo@gmail.com",
+      "groupName": "Grupo Teste"
+    },
+    {
+      "id": "2",
+      "groupId": "2",
+      "name": "Leonardo",
+      "email": "leonardo.mello@flamengo.com.br",
+      "groupName": "Teste Flamengo"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tgroupId\tname\temail\tgroupName\n1\t1\tLeonardo Mello\tleonardo.mello@flamengo.com.br\tDiretoria Flamengo\n30001\t60001\tLeonardo Mello\tleonardo.mello.flamengo@gmail.com\tGrupo Teste\n2\t2\tLeonardo\tleonardo.mello@flamengo.com.br\tTeste Flamengo\n",
+  "stderr": "",
+  "execution_time_ms": 58
+}

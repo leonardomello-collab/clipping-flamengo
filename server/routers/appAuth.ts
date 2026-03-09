@@ -25,6 +25,8 @@ import {
   createInvite,
   findValidInvite,
   markInviteUsed,
+  listActiveInvites,
+  deleteInvite,
   createPasswordResetToken,
   findValidResetToken,
   markResetTokenUsed,
@@ -320,5 +322,29 @@ export const appAuthRouter = router({
       const token = await createInvite({ role: input.role, createdBy: admin.id });
       const inviteUrl = `${input.origin}/convite?token=${token}`;
       return { token, inviteUrl };
+    }),
+
+  // ── Admin: list active (pending) invites ───────────────────────────────────
+  listInvites: publicProcedure
+    .query(async ({ ctx }) => {
+      await requireAdmin(ctx);
+      const rows = await listActiveInvites();
+      return rows.map((r) => ({
+        id: r.id,
+        role: r.role,
+        createdAt: r.createdAt,
+        expiresAt: r.expiresAt,
+        // Never expose the raw token — build the URL server-side if needed
+        // (token is only returned at creation time)
+      }));
+    }),
+
+  // ── Admin: delete (revoke) an invite ──────────────────────────────────────
+  deleteInvite: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      await requireAdmin(ctx);
+      await deleteInvite(input.id);
+      return { success: true };
     }),
 });

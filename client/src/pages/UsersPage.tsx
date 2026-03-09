@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UserPlus, Copy, Check, Trash2, ChevronDown, Shield, Loader2, RefreshCw } from 'lucide-react';
+import { UserPlus, Copy, Check, Trash2, ChevronDown, Shield, Loader2, RefreshCw, Link2, Clock, AlertCircle } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useAppAuth, ROLE_LABELS, type AppUserRole } from '@/contexts/AppAuthContext';
 
@@ -22,6 +22,7 @@ export default function UsersPage() {
       </div>
 
       <InviteSection />
+      <ActiveInvitesSection />
       <UsersTable currentUserId={currentUser.id} />
     </div>
   );
@@ -33,11 +34,14 @@ function InviteSection() {
   const [role, setRole] = useState<AppUserRole>('validador');
   const [generatedUrl, setGeneratedUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const utils = trpc.useUtils();
 
   const generateMutation = trpc.appAuth.generateInvite.useMutation({
     onSuccess: (data) => {
       setGeneratedUrl(data.inviteUrl);
       setCopied(false);
+      // Refresh the active invites list
+      utils.appAuth.listInvites.invalidate();
     },
   });
 
@@ -89,7 +93,7 @@ function InviteSection() {
 
       {generatedUrl && (
         <div className="mt-4">
-          <label className="block text-xs font-medium text-slate-400 mb-1.5">Link gerado (válido por 7 dias, uso único)</label>
+          <label className="block text-xs font-medium text-slate-400 mb-1.5">Link gerado (válido por 72 horas, uso único)</label>
           <div className="flex gap-2">
             <input
               type="text"
@@ -111,8 +115,122 @@ function InviteSection() {
             </button>
           </div>
           <p className="text-slate-500 text-xs mt-2">
-            Envie este link para a pessoa que deve se cadastrar. Ele expira em 7 dias e só pode ser usado uma vez.
+            Envie este link para a pessoa que deve se cadastrar. Ele expira em 72 horas e só pode ser usado uma vez.
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Active Invites Section ───────────────────────────────────────────────────
+
+function ActiveInvitesSection() {
+  const utils = trpc.useUtils();
+  const { data: invites, isLoading } = trpc.appAuth.listInvites.useQuery(undefined, {
+    staleTime: 30_000,
+  });
+
+  const deleteMutation = trpc.appAuth.deleteInvite.useMutation({
+    onSuccess: () => utils.appAuth.listInvites.invalidate(),
+  });
+
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+
+  if (isLoading) {
+    return (
+      <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Link2 size={18} className="text-sky-400" />
+          <h2 className="text-base font-semibold text-white">Convites em aberto</h2>
+        </div>
+        <div className="flex items-center justify-center py-6">
+          <Loader2 className="animate-spin text-sky-400" size={20} />
+        </div>
+      </div>
+    );
+  }
+
+  const activeInvites = invites ?? [];
+
+  return (
+    <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden">
+      <div className="px-6 py-4 border-b border-slate-700 flex items-center justify-between">
+        <h2 className="text-base font-semibold text-white flex items-center gap-2">
+          <Link2 size={18} className="text-sky-400" />
+          Convites em aberto ({activeInvites.length})
+        </h2>
+        <button
+          onClick={() => utils.appAuth.listInvites.invalidate()}
+          className="text-slate-400 hover:text-white transition-colors"
+          title="Atualizar"
+        >
+          <RefreshCw size={15} />
+        </button>
+      </div>
+
+      {activeInvites.length === 0 ? (
+        <div className="px-6 py-6 text-center text-slate-500 text-sm">
+          Nenhum convite ativo no momento.
+        </div>
+      ) : (
+        <div className="divide-y divide-slate-700/50">
+          {activeInvites.map((invite) => {
+            const expiresAt = new Date(invite.expiresAt);
+            const now = new Date();
+            const hoursLeft = Math.max(0, Math.round((expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60)));
+            const isExpiringSoon = hoursLeft <= 12;
+
+            return (
+              <div key={invite.id} className="px-6 py-4 flex items-center gap-4">
+                <div className="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center flex-shrink-0">
+                  <Link2 size={16} className="text-sky-400" />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <p className="text-white text-sm font-medium">
+                    Convite — <span className="text-sky-400">{ROLE_LABELS[invite.role as AppUserRole]}</span>
+                  </p>
+                  <div className={`flex items-center gap-1 mt-0.5 text-xs ${isExpiringSoon ? 'text-amber-400' : 'text-slate-400'}`}>
+                    {isExpiringSoon && <AlertCircle size={11} />}
+                    <Clock size={11} />
+                    <span>
+                      Expira em {hoursLeft}h — {expiresAt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {confirmDelete === invite.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-red-400">Revogar?</span>
+                      <button
+                        onClick={() => { deleteMutation.mutate({ id: invite.id }); setConfirmDelete(null); }}
+                        disabled={deleteMutation.isPending}
+                        className="px-2 py-1 bg-red-600/20 hover:bg-red-600/30 text-red-400 text-xs rounded border border-red-500/30 transition-colors disabled:opacity-50"
+                      >
+                        Sim
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(null)}
+                        className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-400 text-xs rounded border border-slate-600 transition-colors"
+                      >
+                        Não
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmDelete(invite.id)}
+                      className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                      title="Revogar convite"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

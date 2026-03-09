@@ -1,0 +1,46 @@
+{
+  "query": "SELECT id, userId, scheduleTime, scheduleTimes, daysOfWeek, groupId, groupIds, isActive, lastSentDate, lastSentAt FROM schedules ORDER BY id DESC LIMIT 10; SELECT id, subject, sendType, status, recipientCount, successCount, failedCount, sentAt, groupName FROM send_history ORDER BY sentAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, userId, scheduleTime, scheduleTimes, daysOfWeek, groupId, groupIds, isActive, lastSentDate, lastSentAt FROM schedules ORDER BY id DESC LIMIT 10; SELECT id, subject, sendType, status, recipientCount, successCount, failedCount, sentAt, groupName FROM send_history ORDER BY sentAt DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "60002",
+      "userId": "1",
+      "scheduleTime": "15:38",
+      "scheduleTimes": "[\"15:38\"]",
+      "daysOfWeek": "[1, 2, 3, 4, 5]",
+      "groupId": "60001",
+      "groupIds": "[60001]",
+      "isActive": "1",
+      "lastSentDate": "2026-03-09",
+      "lastSentAt": "2026-03-09 18:38:14"
+    },
+    {
+      "id": "1",
+      "userId": "demo-user-123",
+      "scheduleTime": "08:00",
+      "scheduleTimes": "NULL",
+      "daysOfWeek": "NULL",
+      "groupId": "1",
+      "groupIds": "NULL",
+      "isActive": "0",
+      "lastSentDate": "NULL",
+      "lastSentAt": "NULL"
+    }
+  ],
+  "messages": [
+    "id\tsubject\tsendType\tstatus\trecipientCount\tsuccessCount\tfailedCount\tsentAt\tgroupName",
+    "90002\tClipping de Notícias - segunda-feira, 09 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-09 18:38:17\tGrupo Teste",
+    "90001\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 18:34:28\tNULL",
+    "60004\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:26:00\tNULL",
+    "60003\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:19:07\tNULL",
+    "60002\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:14:26\tNULL",
+    "60001\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:13:18\tNULL",
+    "30012\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:13:13\tTeste Flamengo",
+    "30011\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:02:45\tTeste Flamengo",
+    "30010\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:02:39\tTeste Flamengo",
+    "30009\tClipping de Notícias - 06 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 02:44:24\tTeste Flamengo"
+  ],
+  "stdout": "id\tuserId\tscheduleTime\tscheduleTimes\tdaysOfWeek\tgroupId\tgroupIds\tisActive\tlastSentDate\tlastSentAt\n60002\t1\t15:38\t[\"15:38\"]\t[1, 2, 3, 4, 5]\t60001\t[60001]\t1\t2026-03-09\t2026-03-09 18:38:14\n1\tdemo-user-123\t08:00\tNULL\tNULL\t1\tNULL\t0\tNULL\tNULL\nid\tsubject\tsendType\tstatus\trecipientCount\tsuccessCount\tfailedCount\tsentAt\tgroupName\n90002\tClipping de Notícias - segunda-feira, 09 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-09 18:38:17\tGrupo Teste\n90001\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 18:34:28\tNULL\n60004\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:26:00\tNULL\n60003\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:19:07\tNULL\n60002\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:14:26\tNULL\n60001\tClipping de Noticias\ttest\tsuccess\t1\t1\t0\t2026-03-09 14:13:18\tNULL\n30012\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:13:13\tTeste Flamengo\n30011\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:02:45\tTeste Flamengo\n30010\tClipping de Notícias - sábado, 07 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 03:02:39\tTeste Flamengo\n30009\tClipping de Notícias - 06 de março de 2026\tscheduled\tsuccess\t1\t1\t0\t2026-03-07 02:44:24\tTeste Flamengo\n",
+  "stderr": "",
+  "execution_time_ms": 347
+}

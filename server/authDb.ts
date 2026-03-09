@@ -101,7 +101,7 @@ export async function createInvite(data: {
   createdBy: number;
 }) {
   const token = nanoid(32);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+  const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 hours
   await (await db()).insert(invites).values({
     token,
     role: data.role,
@@ -129,6 +129,20 @@ export async function markInviteUsed(token: string, usedBy: number) {
 
 export async function getInvitesByAdmin(createdBy: number) {
   return (await db()).select().from(invites).where(eq(invites.createdBy, createdBy)).orderBy(invites.createdAt);
+}
+
+/** Returns all pending (unused, not expired) invites created by any admin */
+export async function listActiveInvites() {
+  const now = new Date();
+  return (await db())
+    .select()
+    .from(invites)
+    .where(and(isNull(invites.usedAt), gt(invites.expiresAt, now)))
+    .orderBy(invites.createdAt);
+}
+
+export async function deleteInvite(id: number) {
+  return (await db()).delete(invites).where(eq(invites.id, id));
 }
 
 // ─── Password Reset Tokens ────────────────────────────────────────────────────
