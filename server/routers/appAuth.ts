@@ -8,11 +8,11 @@
  * - admin: list users, update role, deactivate, generate invite
  */
 import { parse as parseCookies } from "cookie";
-import { router, publicProcedure } from "../\_core/trpc";
+import { router, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { SignJWT, jwtVerify } from "jose";
-import { ENV } from "../\_core/env";
+import { ENV } from "../_core/env";
 import {
   findAppUserByEmail,
   findAppUserById,

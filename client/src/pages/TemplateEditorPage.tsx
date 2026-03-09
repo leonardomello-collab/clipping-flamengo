@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Save, RotateCcw, Check, Send, RefreshCw, Newspaper } from 'lucide-react';
-import { supabase } from '../lib/supabase';
-import { useAuth } from '../contexts/AuthContext';
+import { trpc } from '../lib/trpc';
 import type { TemplateStyles, ThemeGroup, NewsArticle, Page } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML } from '../utils/renderClipping';
@@ -90,33 +89,42 @@ interface Props {
 }
 
 export default function TemplateEditorPage({ onNavigate }: Props) {
-  const { user } = useAuth();
   const [styles, setStyles] = useState<TemplateStyles>(defaultStyles);
-  const [templateId, setTemplateId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [groups, setGroups] = useState<ThemeGroup[]>([]);
-  const [loadingArticles, setLoadingArticles] = useState(true);
-  const [articleCount, setArticleCount] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
+  // Buscar notícias via tRPC
+  const newsQuery = trpc.news.list.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Buscar estilos salvos via tRPC
+  const stylesQuery = trpc.template.getStyles.useQuery(undefined, {
+    staleTime: 60 * 1000,
+  });
+
+  // Mutation para salvar estilos
+  const saveStylesMut = trpc.template.saveStyles.useMutation({
+    onSuccess: () => {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    },
+  });
+
+  // Quando os estilos salvos chegam, aplicar ao estado local
   useEffect(() => {
-    async function load() {
-      if (!user) return;
-      const [templateRes, articlesRes] = await Promise.all([
-        supabase.from('templates').select('*').eq('user_id', user.id).limit(1).maybeSingle(),
-        supabase.from('news').select('*').order('published_at', { ascending: false }),
-      ]);
-      if (templateRes.data) {
-        setStyles(templateRes.data.styles as TemplateStyles);
-        setTemplateId(templateRes.data.id);
-      }
-      const articles: NewsArticle[] = articlesRes.data ?? [];
-      setArticleCount(articles.length);
-      setGroups(buildGroups(articles));
-      setLoadingArticles(false);
+    if (stylesQuery.data) {
+      setStyles({ ...defaultStyles, ...stylesQuery.data } as TemplateStyles);
     }
-    load();
-  }, [user]);
+  }, [stylesQuery.data]);
+
+  // Quando as notícias chegam, construir os grupos
+  useEffect(() => {
+    if (newsQuery.data) {
+      setGroups(buildGroups(newsQuery.data as NewsArticle[]));
+    }
+  }, [newsQuery.data]);
 
   useEffect(() => {
     const html = renderClippingHTML(groups, styles, new Date().toLocaleDateString('pt-BR', {
@@ -133,20 +141,11 @@ export default function TemplateEditorPage({ onNavigate }: Props) {
     setSaved(false);
   };
 
-  const handleSave = async () => {
-    if (!user) return;
-    if (templateId) {
-      await supabase.from('templates')
-        .update({ content: JSON.stringify(styles), updated_at: new Date().toISOString() })
-        .eq('id', templateId);
-    } else {
-      const { data } = await supabase.from('templates')
-        .insert({ name: 'Template Principal', subject: 'Clipping de Noticias', content: JSON.stringify(styles), user_id: user.id })
-        .select().maybeSingle();
-      if (data) setTemplateId(data.id);
-    }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const loadingArticles = newsQuery.isLoading;
+  const articleCount = newsQuery.data?.length ?? 0;
+
+  const handleSave = () => {
+    saveStylesMut.mutate(styles as unknown as Record<string, string>);
   };
 
   const handleReset = () => { setStyles(defaultStyles); setSaved(false); };
@@ -175,9 +174,10 @@ export default function TemplateEditorPage({ onNavigate }: Props) {
             <RotateCcw size={15} /> Resetar
           </button>
           <button onClick={handleSave}
+            disabled={saveStylesMut.isPending}
             className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${saved ? 'bg-emerald-600 text-white' : 'bg-sky-600 text-white hover:bg-sky-500'}`}>
             {saved ? <Check size={15} /> : <Save size={15} />}
-            {saved ? 'Salvo!' : 'Salvar'}
+            {saved ? 'Salvo!' : saveStylesMut.isPending ? 'Salvando...' : 'Salvar'}
           </button>
           <button onClick={() => onNavigate('preview')}
             className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm font-medium">

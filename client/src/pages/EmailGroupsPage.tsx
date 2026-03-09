@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Plus, Trash2, Users, Mail, X, UserPlus } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 export default function EmailGroupsPage() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const userId = user?.id ?? 'demo-user-123';
 
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);

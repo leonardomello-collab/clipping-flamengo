@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Newspaper, Users, Send, Clock, Tag, Globe } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 // ─── Word Cloud Component ─────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ function StatCard({
 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const userId = user?.id ?? 'demo-user-123';
 
   const newsQuery = trpc.news.list.useQuery();

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Plus, Trash2, Clock, X, Power, Info, Calendar, Users, ChevronDown, Check } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 const DAYS = [
@@ -108,7 +108,7 @@ function MultiGroupSelect({
 // ─── Main Page ───────────────────────────────────────────────────────
 
 export default function SchedulePage() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const userId = user?.id ?? 'demo-user-123';
 
   const [showForm, setShowForm] = useState(false);

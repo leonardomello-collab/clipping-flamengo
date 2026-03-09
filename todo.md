@@ -82,3 +82,12 @@
 - [x] Página de gestão de usuários para administradores (gerar convites, listar, alterar papel, remover)
 - [x] Primeiro usuário administrador criado: leonardo.mello@flamengo.com.br
 - [x] 11 novos testes vitest para o sistema de autenticação (64 testes passando no total)
+
+## Correção de Tela Branca em Produção
+
+- [x] Corrigir backslash incorreto nos imports do appAuth.ts (../\_core → ../_core)
+- [x] Migrar TemplateEditorPage: remover imports do Supabase e AuthContext antigo
+- [x] Migrar TemplateEditorPage: usar trpc.news.list para carregar notícias
+- [x] Adicionar procedures tRPC: template.getStyles e template.saveStyles (usando aiCache)
+- [x] Importar setAiCache no routers.ts
+- [x] Build e 64 testes passando após migração

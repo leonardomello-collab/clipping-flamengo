@@ -3,11 +3,11 @@ import {
   Clock, Send, CheckCircle, XCircle, AlertCircle,
   ChevronDown, ChevronUp, Users, CalendarClock, Mail,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 export default function HistoryPage() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const userId = user?.id ?? 'demo-user-123';
 
   const [expandedId, setExpandedId] = useState<number | null>(null);

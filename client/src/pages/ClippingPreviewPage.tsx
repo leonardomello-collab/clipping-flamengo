@@ -1,13 +1,13 @@
 import { useEffect, useState, useRef } from 'react';
 import { Send, Eye, RefreshCw, CheckCircle, AlertCircle, Mail, Newspaper } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 import type { TemplateStyles, ThemeGroup, NewsArticle } from '../types';
 import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML, buildClippingGroups } from '../utils/renderClipping';
 
 export default function ClippingPreviewPage() {
-  const { user } = useAuth();
+  const { user } = useAppAuth();
   const userId = user?.id ?? 'demo-user-123';
 
   const [styles] = useState<TemplateStyles>(defaultStyles);

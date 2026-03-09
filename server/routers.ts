@@ -9,6 +9,7 @@ import {
   getSchedules, createSchedule, updateSchedule, updateScheduleActive, deleteSchedule,
   getSendHistory, createSendHistory,
   getAiCache,
+  setAiCache,
 } from "./db";
 import { fetchNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
@@ -202,6 +203,20 @@ export const appRouter = router({
       .input(z.object({ userId: z.string() }))
       .query(async ({ input }) => {
         return getSendHistory(input.userId);
+      }),
+  }),
+
+  // ─── Template Styles ──────────────────────────────────────────────
+  template: router({
+    getStyles: publicProcedure.query(async () => {
+      const cached = await getAiCache("template_styles");
+      return (cached as Record<string, string> | null);
+    }),
+    saveStyles: publicProcedure
+      .input(z.record(z.string(), z.string()))
+      .mutation(async ({ input }) => {
+        await setAiCache("template_styles", input);
+        return { success: true };
       }),
   }),
 
