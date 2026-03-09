@@ -93,3 +93,4 @@
 - [x] Build e 64 testes passando após migração
 - [x] Bug: "db.update is not a function" ao criar conta via link de convite (registerWithInvite) — corrigido: authDb.ts chamava db.update/db.select sem await, usando a função db() como objeto em vez da instância do banco
 - [x] Bug: usuário desativado pelo admin não consegue se recadastrar via novo convite — corrigido: registerWithInvite agora reativa a conta desativada (novo nome, senha e papel do convite) em vez de bloquear com erro de email duplicado
+- [x] Performance: abas de Grupos, Agendamento e Histórico lentas — corrigido: índices MySQL em userId/groupId/sentAt, staleTime 5min no AppAuthContext, enabled nas queries para aguardar userId real, limite 100 no histórico

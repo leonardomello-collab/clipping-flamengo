@@ -4,8 +4,8 @@ import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 export default function EmailGroupsPage() {
-  const { user } = useAppAuth();
-  const userId = user?.id ?? 'demo-user-123';
+  const { user, loading: authLoading } = useAppAuth();
+  const userId = user?.id;
 
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [showNewGroup, setShowNewGroup] = useState(false);
@@ -14,11 +14,14 @@ export default function EmailGroupsPage() {
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberName, setNewMemberName] = useState('');
 
-  // tRPC queries
-  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  // tRPC queries — only fire after auth resolves
+  const groupsQuery = trpc.groups.list.useQuery(
+    { userId: String(userId) },
+    { enabled: !authLoading && userId !== undefined, staleTime: 30_000 }
+  );
   const membersQuery = trpc.members.list.useQuery(
     { groupId: selectedGroupId! },
-    { enabled: selectedGroupId !== null }
+    { enabled: selectedGroupId !== null, staleTime: 30_000 }
   );
 
   const utils = trpc.useUtils();

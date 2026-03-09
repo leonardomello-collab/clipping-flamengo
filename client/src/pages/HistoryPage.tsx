@@ -7,12 +7,15 @@ import { useAppAuth } from '../contexts/AppAuthContext';
 import { trpc } from '../lib/trpc';
 
 export default function HistoryPage() {
-  const { user } = useAppAuth();
-  const userId = user?.id ?? 'demo-user-123';
+  const { user, loading: authLoading } = useAppAuth();
+  const userId = user?.id;
 
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
-  const historyQuery = trpc.history.list.useQuery({ userId });
+  const historyQuery = trpc.history.list.useQuery(
+    { userId: String(userId) },
+    { enabled: !authLoading && userId !== undefined, staleTime: 30_000 }
+  );
   const history = historyQuery.data ?? [];
 
   const statusConfig = (status: string) => {

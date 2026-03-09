@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, boolean, json, bigint } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, boolean, json, bigint, index } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -27,7 +27,7 @@ export const emailGroups = mysqlTable("email_groups", {
   description: text("description"),
   userId: varchar("userId", { length: 128 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (t) => [index("idx_email_groups_userId").on(t.userId)]);
 
 export type EmailGroup = typeof emailGroups.$inferSelect;
 export type InsertEmailGroup = typeof emailGroups.$inferInsert;
@@ -41,7 +41,7 @@ export const groupMembers = mysqlTable("group_members", {
   name: varchar("name", { length: 255 }).notNull(),
   email: varchar("email", { length: 320 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (t) => [index("idx_group_members_groupId").on(t.groupId)]);
 
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type InsertGroupMember = typeof groupMembers.$inferInsert;
@@ -63,7 +63,7 @@ export const schedules = mysqlTable("schedules", {
   lastSentDate: varchar("lastSentDate", { length: 10 }), // YYYY-MM-DD to track daily sends
   userId: varchar("userId", { length: 128 }).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-});
+}, (t) => [index("idx_schedules_userId").on(t.userId)]);
 
 export type Schedule = typeof schedules.$inferSelect;
 export type InsertSchedule = typeof schedules.$inferInsert;
@@ -84,7 +84,7 @@ export const sendHistory = mysqlTable("send_history", {
   details: json("details"), // JSON with per-recipient results
   userId: varchar("userId", { length: 128 }).notNull(),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
-});
+}, (t) => [index("idx_send_history_userId_sentAt").on(t.userId, t.sentAt)]);
 
 export type SendHistory = typeof sendHistory.$inferSelect;
 export type InsertSendHistory = typeof sendHistory.$inferInsert;

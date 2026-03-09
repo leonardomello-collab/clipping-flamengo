@@ -23,7 +23,7 @@ export function AppAuthProvider({ children }: { children: ReactNode }) {
 
   const { data: user, isLoading, refetch } = trpc.appAuth.me.useQuery(undefined, {
     retry: false,
-    staleTime: 0,          // always re-fetch on mount
+    staleTime: 5 * 60 * 1000, // 5 min — avoids re-fetching on every page mount
     refetchOnWindowFocus: false,
   });
 

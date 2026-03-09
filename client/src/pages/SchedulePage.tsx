@@ -108,8 +108,8 @@ function MultiGroupSelect({
 // ─── Main Page ───────────────────────────────────────────────────────
 
 export default function SchedulePage() {
-  const { user } = useAppAuth();
-  const userId = user?.id ?? 'demo-user-123';
+  const { user, loading: authLoading } = useAppAuth();
+  const userId = user?.id;
 
   const [showForm, setShowForm] = useState(false);
 
@@ -120,25 +120,30 @@ export default function SchedulePage() {
   const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
   const [error, setError] = useState('');
 
-  // tRPC queries
-  const schedulesQuery = trpc.schedules.list.useQuery({ userId });
-  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  // tRPC queries — only fire after auth resolves
+  const schedulesQuery = trpc.schedules.list.useQuery(
+    { userId: String(userId) },
+    { enabled: !authLoading && userId !== undefined, staleTime: 30_000 }
+  );
+  const groupsQuery = trpc.groups.list.useQuery(
+    { userId: String(userId) },
+    { enabled: !authLoading && userId !== undefined, staleTime: 30_000 }
+  );
 
   const utils = trpc.useUtils();
 
   const createMut = trpc.schedules.create.useMutation({
     onSuccess: () => {
-      utils.schedules.list.invalidate({ userId });
+      utils.schedules.list.invalidate({ userId: String(userId) });
       resetForm();
     },
   });
 
   const toggleMut = trpc.schedules.toggleActive.useMutation({
-    onSuccess: () => utils.schedules.list.invalidate({ userId }),
+     onSuccess: () => utils.schedules.list.invalidate({ userId: String(userId) }),
   });
-
   const deleteMut = trpc.schedules.delete.useMutation({
-    onSuccess: () => utils.schedules.list.invalidate({ userId }),
+    onSuccess: () => utils.schedules.list.invalidate({ userId: String(userId) }),
   });
 
   const schedules = schedulesQuery.data ?? [];
@@ -198,10 +203,9 @@ export default function SchedulePage() {
       daysOfWeek: selectedDays.length === 7 ? [] : selectedDays,
       groupId: selectedGroupIds[0],
       groupIds: selectedGroupIds,
-      userId,
+       userId: String(userId),
     });
   };
-
   const getGroupName = (groupId: number) =>
     groups.find(g => g.id === groupId)?.name ?? `Grupo #${groupId}`;
 
@@ -415,7 +419,7 @@ export default function SchedulePage() {
                     <Power size={16} />
                   </button>
                   <button
-                    onClick={() => deleteMut.mutate({ id: schedule.id, userId })}
+                    onClick={() => deleteMut.mutate({ id: schedule.id, userId: String(userId) })}
                     className="p-2 rounded-lg bg-slate-100 text-slate-400 hover:bg-red-100 hover:text-red-500 transition-colors"
                     title="Excluir"
                   >

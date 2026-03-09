@@ -200,7 +200,7 @@ export async function deleteSchedule(id: number, userId: string) {
 export async function getSendHistory(userId: string) {
   const db = await getDb();
   if (!db) return [];
-  return db.select().from(sendHistory).where(eq(sendHistory.userId, userId)).orderBy(desc(sendHistory.sentAt));
+  return db.select().from(sendHistory).where(eq(sendHistory.userId, userId)).orderBy(desc(sendHistory.sentAt)).limit(100);
 }
 
 export async function createSendHistory(data: InsertSendHistory) {
