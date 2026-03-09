@@ -227,7 +227,7 @@ function getCurrentDayOfWeekInBrazil(): number {
   return days.indexOf(dayStr);
 }
 
-async function checkSchedules() {
+async function checkSchedules(catchUp = false) {
   const { time, date, dateFormatted } = getCurrentTimeInBrazil();
   const currentDayOfWeek = getCurrentDayOfWeekInBrazil();
 
@@ -238,21 +238,33 @@ async function checkSchedules() {
 
     // Find schedules that match current time AND current day of week
     const matchingSchedules = activeSchedules.filter((s: any) => {
-      // Check time: match against scheduleTimes array (or fallback to scheduleTime)
+      // Check day of week: if daysOfWeek is null/empty, run every day
+      const days = s.daysOfWeek as number[] | null;
+      const dayMatches = !days || days.length === 0 || days.includes(currentDayOfWeek);
+      if (!dayMatches) return false;
+
+      if (catchUp) {
+        // Catch-up mode: include schedules that should have run today but haven't yet
+        // This handles server restarts that missed the scheduled time
+        const times: string[] = Array.isArray(s.scheduleTimes) && (s.scheduleTimes as string[]).length > 0
+          ? (s.scheduleTimes as string[])
+          : [s.scheduleTime];
+        // Only catch up if not already sent today AND at least one scheduled time has passed
+        if (s.lastSentDate === date) return false; // already sent today
+        const hasPastTime = times.some((t: string) => t <= time);
+        return hasPastTime;
+      }
+
+      // Normal mode: exact time match
       const times: string[] = Array.isArray(s.scheduleTimes) && (s.scheduleTimes as string[]).length > 0
         ? (s.scheduleTimes as string[])
         : [s.scheduleTime];
-      const timeMatches = times.includes(time);
-      if (!timeMatches) return false;
-
-      // Check day of week: if daysOfWeek is null/empty, run every day
-      const days = s.daysOfWeek as number[] | null;
-      if (!days || days.length === 0) return true;
-      return days.includes(currentDayOfWeek);
+      return times.includes(time);
     });
 
     if (matchingSchedules.length > 0) {
-      console.log(`\n🕐 [${time}] ${matchingSchedules.length} agendamento(s) para disparar agora (dia ${currentDayOfWeek})`);
+      const label = catchUp ? 'catch-up' : `[⏰ ${time}]`;
+      console.log(`\n${label} ${matchingSchedules.length} agendamento(s) para disparar agora (dia ${currentDayOfWeek})`);
 
       for (const schedule of matchingSchedules) {
         await processSchedule(schedule, date, dateFormatted);
@@ -273,11 +285,12 @@ export function startScheduler() {
   }
   console.log('🗓️  Scheduler iniciado - verificando agendamentos a cada 60 segundos (timezone: America/Sao_Paulo)');
 
-  // Check immediately on start
-  checkSchedules();
+  // On startup, run catch-up check: send any schedule that should have run today but was missed
+  // (e.g., server was offline at the scheduled time)
+  checkSchedules(true);
 
-  // Then check every 60 seconds
-  schedulerInterval = setInterval(checkSchedules, 60_000);
+  // Then check every 60 seconds for exact-time matches
+  schedulerInterval = setInterval(() => checkSchedules(false), 60_000);
 }
 
 export function stopScheduler() {

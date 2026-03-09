@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, scheduleTime, scheduleTimes, daysOfWeek, isActive, lastSentDate, lastSentAt FROM schedules WHERE isActive = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute SELECT id, scheduleTime, scheduleTimes, daysOfWeek, isActive, lastSentDate, lastSentAt FROM schedules WHERE isActive = 1;",
+  "rows": [
+    {
+      "id": "30009",
+      "scheduleTime": "00:13",
+      "scheduleTimes": "[\"00:13\"]",
+      "daysOfWeek": "[0, 6]",
+      "isActive": "1",
+      "lastSentDate": "2026-03-07",
+      "lastSentAt": "2026-03-07 03:13:13"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tscheduleTime\tscheduleTimes\tdaysOfWeek\tisActive\tlastSentDate\tlastSentAt\n30009\t00:13\t[\"00:13\"]\t[0, 6]\t1\t2026-03-07\t2026-03-07 03:13:13\n",
+  "stderr": "",
+  "execution_time_ms": 65
+}
