@@ -91,3 +91,4 @@
 - [x] Adicionar procedures tRPC: template.getStyles e template.saveStyles (usando aiCache)
 - [x] Importar setAiCache no routers.ts
 - [x] Build e 64 testes passando após migração
+- [x] Bug: "db.update is not a function" ao criar conta via link de convite (registerWithInvite) — corrigido: authDb.ts chamava db.update/db.select sem await, usando a função db() como objeto em vez da instância do banco

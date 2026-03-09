@@ -28,7 +28,7 @@ export async function findAppUserById(id: number) {
 }
 
 export async function getAllAppUsers() {
-  return db.select({
+  return (await db()).select({
     id: appUsers.id,
     name: appUsers.name,
     email: appUsers.email,
@@ -67,16 +67,16 @@ export async function verifyAppUserPassword(email: string, password: string) {
 }
 
 export async function updateAppUserRole(userId: number, role: "validador" | "editor" | "administrador") {
-  return db.update(appUsers).set({ role }).where(eq(appUsers.id, userId));
+  return (await db()).update(appUsers).set({ role }).where(eq(appUsers.id, userId));
 }
 
 export async function deactivateAppUser(userId: number) {
-  return db.update(appUsers).set({ isActive: false }).where(eq(appUsers.id, userId));
+  return (await db()).update(appUsers).set({ isActive: false }).where(eq(appUsers.id, userId));
 }
 
 export async function updateAppUserPassword(userId: number, newPassword: string) {
   const passwordHash = await bcrypt.hash(newPassword, 12);
-  return db.update(appUsers).set({ passwordHash }).where(eq(appUsers.id, userId));
+  return (await db()).update(appUsers).set({ passwordHash }).where(eq(appUsers.id, userId));
 }
 
 // ─── Invites ──────────────────────────────────────────────────────────────────
@@ -109,11 +109,11 @@ export async function findValidInvite(token: string) {
 }
 
 export async function markInviteUsed(token: string, usedBy: number) {
-  return db.update(invites).set({ usedAt: new Date(), usedBy }).where(eq(invites.token, token));
+  return (await db()).update(invites).set({ usedAt: new Date(), usedBy }).where(eq(invites.token, token));
 }
 
 export async function getInvitesByAdmin(createdBy: number) {
-  return db.select().from(invites).where(eq(invites.createdBy, createdBy)).orderBy(invites.createdAt);
+  return (await db()).select().from(invites).where(eq(invites.createdBy, createdBy)).orderBy(invites.createdAt);
 }
 
 // ─── Password Reset Tokens ────────────────────────────────────────────────────
@@ -143,5 +143,5 @@ export async function findValidResetToken(token: string) {
 }
 
 export async function markResetTokenUsed(token: string) {
-  return db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.token, token));
+  return (await db()).update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.token, token));
 }
