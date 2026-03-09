@@ -19,16 +19,24 @@ interface AppAuthContextType {
 const AppAuthContext = createContext<AppAuthContextType | undefined>(undefined);
 
 export function AppAuthProvider({ children }: { children: ReactNode }) {
+  const utils = trpc.useUtils();
+
   const { data: user, isLoading, refetch } = trpc.appAuth.me.useQuery(undefined, {
     retry: false,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,          // always re-fetch on mount
+    refetchOnWindowFocus: false,
   });
+
+  const handleRefetch = () => {
+    // Invalidate the cache so the query re-runs with fresh data
+    utils.appAuth.me.invalidate().then(() => refetch());
+  };
 
   return (
     <AppAuthContext.Provider value={{
       user: user ?? null,
       loading: isLoading,
-      refetch,
+      refetch: handleRefetch,
     }}>
       {children}
     </AppAuthContext.Provider>

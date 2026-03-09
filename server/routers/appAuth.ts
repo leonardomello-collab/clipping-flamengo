@@ -7,11 +7,12 @@
  * - forgot password / reset password
  * - admin: list users, update role, deactivate, generate invite
  */
-import { router, publicProcedure } from "../_core/trpc";
+import { parse as parseCookies } from "cookie";
+import { router, publicProcedure } from "../\_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { SignJWT, jwtVerify } from "jose";
-import { ENV } from "../_core/env";
+import { ENV } from "../\_core/env";
 import {
   findAppUserByEmail,
   findAppUserById,
@@ -56,6 +57,15 @@ async function verifyToken(token: string) {
   }
 }
 
+function getSessionToken(req: any): string | undefined {
+  // Try req.cookies first (if cookie-parser is installed), then parse manually
+  if (req?.cookies?.[JWT_COOKIE]) return req.cookies[JWT_COOKIE];
+  const cookieHeader = req?.headers?.cookie;
+  if (!cookieHeader) return undefined;
+  const parsed = parseCookies(cookieHeader);
+  return parsed[JWT_COOKIE];
+}
+
 function setSessionCookie(res: any, token: string) {
   res.cookie(JWT_COOKIE, token, {
     httpOnly: true,
@@ -73,7 +83,7 @@ function clearSessionCookie(res: any) {
 // ─── Middleware: require app auth ─────────────────────────────────────────────
 
 async function requireAppAuth(ctx: any) {
-  const token = ctx.req?.cookies?.[JWT_COOKIE];
+  const token = getSessionToken(ctx.req);
   if (!token) throw new TRPCError({ code: "UNAUTHORIZED", message: "Não autenticado" });
   const payload = await verifyToken(token);
   if (!payload) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sessão inválida" });
@@ -118,7 +128,7 @@ export const appAuthRouter = router({
   // ── Me (current session) ───────────────────────────────────────────────────
   me: publicProcedure
     .query(async ({ ctx }) => {
-      const token = ctx.req?.cookies?.[JWT_COOKIE];
+      const token = getSessionToken(ctx.req);
       if (!token) return null;
       const payload = await verifyToken(token);
       if (!payload) return null;

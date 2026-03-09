@@ -44,7 +44,8 @@ function LoginForm({ onForgot, onSuccess }: { onForgot: () => void; onSuccess: (
 
   const loginMutation = trpc.appAuth.login.useMutation({
     onSuccess: () => {
-      onSuccess();
+      // Reload the page to clear all cached state and trigger a fresh auth check
+      window.location.reload();
     },
     onError: (err) => {
       setError(err.message || 'Email ou senha incorretos');
