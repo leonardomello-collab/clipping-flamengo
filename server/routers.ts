@@ -3,7 +3,6 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { z } from "zod";
-import nodemailer from "nodemailer";
 import {
   getEmailGroups, createEmailGroup, deleteEmailGroup,
   getGroupMembers, addGroupMember, removeGroupMember,
@@ -13,15 +12,10 @@ import {
 } from "./db";
 import { fetchNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
+import { createEmailTransporter, sendClippingEmail } from "./emailSender";
 
-// Configurar transporter do Nodemailer
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.GMAIL_USER || 'ascomflamengo@gmail.com',
-    pass: process.env.GMAIL_APP_PASSWORD || 'rgfeiwutmbaxbsjb',
-  },
-});
+// Transporter compartilhado com configuração anti-spam
+const transporter = createEmailTransporter();
 
 export const appRouter = router({
   system: systemRouter,
@@ -228,19 +222,13 @@ export const appRouter = router({
         const results = [];
 
         for (const email of to) {
-          try {
-            await transporter.sendMail({
-              from: `Comunicação Flamengo <${process.env.GMAIL_USER || 'ascomflamengo@gmail.com'}>`,
-              to: email,
-              subject,
-              html,
-            });
-
+          const result = await sendClippingEmail(transporter, { to: email, subject, html });
+          if (result.success) {
             results.push({ email, status: 'success' as const, error: null });
             console.log(`✅ Email enviado para ${email}`);
-          } catch (error: any) {
-            results.push({ email, status: 'failed' as const, error: error.message });
-            console.error(`❌ Erro ao enviar para ${email}:`, error.message);
+          } else {
+            results.push({ email, status: 'failed' as const, error: result.error ?? 'Erro desconhecido' });
+            console.error(`❌ Erro ao enviar para ${email}:`, result.error);
           }
         }
 

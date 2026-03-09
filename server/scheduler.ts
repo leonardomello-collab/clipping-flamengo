@@ -6,7 +6,6 @@
  * O HTML do email é gerado pela mesma função usada pelo frontend (shared/clippingRenderer.ts),
  * garantindo que o email agendado seja 100% idêntico ao email do Preview & Envio.
  */
-import nodemailer from "nodemailer";
 import {
   getAllActiveSchedules,
   getGroupMembers,
@@ -21,23 +20,12 @@ import {
   buildClippingGroups,
   defaultClippingStyles,
 } from "@shared/clippingRenderer";
+import { createEmailTransporter, sendClippingEmail } from "./emailSender";
 
 // ─── In-memory lock to prevent concurrent processing of the same schedule ────
 // This prevents duplicate sends when the server restarts exactly at the scheduled time
 // or when checkSchedules() is called twice within the same minute.
 const processingLock = new Set<number>();
-
-// ─── Email Transporter ──────────────────────────────────────────────
-
-function getTransporter() {
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user: process.env.GMAIL_USER || 'ascomflamengo@gmail.com',
-      pass: process.env.GMAIL_APP_PASSWORD || 'rgfeiwutmbaxbsjb',
-    },
-  });
-}
 
 // ─── Scheduler Logic ────────────────────────────────────────────────
 
@@ -162,26 +150,21 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     await updateScheduleLastSent(schedule.id, currentDate);
     console.log(`  📌 lastSentDate atualizado para ${currentDate} (antes do envio)`);
 
-    // Send emails
-    const transporter = getTransporter();
+    // Send emails using the centralized anti-spam helper
+    const transporter = createEmailTransporter();
     const emailAddresses = allMembers.map(m => m.email);
     const results: Array<{ email: string; status: string; error: string | null }> = [];
 
     console.log(`  📧 Enviando para ${emailAddresses.length} destinatário(s): ${emailAddresses.join(', ')}`);
 
     for (const email of emailAddresses) {
-      try {
-        await transporter.sendMail({
-          from: `Comunicação Flamengo <${process.env.GMAIL_USER || 'ascomflamengo@gmail.com'}>`,
-          to: email,
-          subject,
-          html,
-        });
+      const result = await sendClippingEmail(transporter, { to: email, subject, html });
+      if (result.success) {
         results.push({ email, status: 'success', error: null });
         console.log(`  ✅ Email enviado para ${email}`);
-      } catch (error: any) {
-        results.push({ email, status: 'failed', error: error.message });
-        console.error(`  ❌ Erro ao enviar para ${email}:`, error.message);
+      } else {
+        results.push({ email, status: 'failed', error: result.error ?? 'Erro desconhecido' });
+        console.error(`  ❌ Erro ao enviar para ${email}:`, result.error);
       }
     }
 
