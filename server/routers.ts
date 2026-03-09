@@ -13,12 +13,14 @@ import {
 import { fetchNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
 import { createEmailTransporter, sendClippingEmail } from "./emailSender";
+import { appAuthRouter } from "./routers/appAuth";
 
 // Transporter compartilhado com configuração anti-spam
 const transporter = createEmailTransporter();
 
 export const appRouter = router({
   system: systemRouter,
+  appAuth: appAuthRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {

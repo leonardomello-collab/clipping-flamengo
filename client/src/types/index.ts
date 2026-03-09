@@ -99,4 +99,5 @@ export type Page =
   | 'groups'
   | 'preview'
   | 'schedule'
-  | 'history';
+  | 'history'
+  | 'users';

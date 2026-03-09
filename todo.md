@@ -67,3 +67,18 @@
   - Race condition: processSchedule podia ser chamado 2x no mesmo minuto (restart do servidor) — corrigido com in-memory lock (processingLock Set)
   - lastSentDate agora é atualizado ANTES do envio (não depois) para bloquear chamadas concorrentes
   - Verificação do lastSentDate agora relida do banco (não do cache em memória) para evitar dados obsoletos
+
+## Autenticação e Controle de Acesso
+
+- [x] Schema: tabelas app_users, invites, password_reset_tokens criadas e migradas
+- [x] Backend tRPC: login, logout, me, forgotPassword, resetPassword, validateResetToken
+- [x] Backend tRPC: registerWithInvite, validateInvite, generateInvite (link único, 7 dias)
+- [x] Backend tRPC: listUsers, updateUserRole, deactivateUser (somente administrador)
+- [x] Página de login simplificada (sem criar conta, sem demo login, com esqueceu a senha)
+- [x] Página de reset de senha via token (/reset-senha?token=...)
+- [x] Página de cadastro via convite (/convite?token=...)
+- [x] Componente AccountMenu: ícone de conta com nome, email, papel e descrição do acesso
+- [x] Sidebar atualizado com navegação filtrada por papel (validador vê menos itens)
+- [x] Página de gestão de usuários para administradores (gerar convites, listar, alterar papel, remover)
+- [x] Primeiro usuário administrador criado: leonardo.mello@flamengo.com.br
+- [x] 11 novos testes vitest para o sistema de autenticação (64 testes passando no total)
