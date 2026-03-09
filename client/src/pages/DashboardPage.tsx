@@ -120,13 +120,23 @@ function StatCard({
 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const { user } = useAppAuth();
-  const userId = user?.id ?? 'demo-user-123';
+  const { user, loading: authLoading } = useAppAuth();
+  const userId = user?.id;
+  const userIdStr = userId !== undefined ? String(userId) : undefined;
 
   const newsQuery = trpc.news.list.useQuery();
-  const groupsQuery = trpc.groups.list.useQuery({ userId });
-  const schedulesQuery = trpc.schedules.list.useQuery({ userId });
-  const historyQuery = trpc.history.list.useQuery({ userId });
+  const groupsQuery = trpc.groups.list.useQuery(
+    { userId: userIdStr ?? '' },
+    { enabled: !authLoading && userIdStr !== undefined, staleTime: 30_000 }
+  );
+  const schedulesQuery = trpc.schedules.list.useQuery(
+    { userId: userIdStr ?? '' },
+    { enabled: !authLoading && userIdStr !== undefined, staleTime: 30_000 }
+  );
+  const historyQuery = trpc.history.list.useQuery(
+    { userId: userIdStr ?? '' },
+    { enabled: !authLoading && userIdStr !== undefined, staleTime: 30_000 }
+  );
 
   // Buscar nuvem de palavras do cache do banco (gerada no sync do BigQuery)
   const wordCloudQuery = trpc.news.wordCloud.useQuery();

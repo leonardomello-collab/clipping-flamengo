@@ -7,8 +7,9 @@ import { defaultStyles } from '../utils/defaultTemplate';
 import { renderClippingHTML, buildClippingGroups } from '../utils/renderClipping';
 
 export default function ClippingPreviewPage() {
-  const { user } = useAppAuth();
-  const userId = user?.id ?? 'demo-user-123';
+  const { user, loading: authLoading } = useAppAuth();
+  const userId = user?.id;
+  const userIdStr = userId !== undefined ? String(userId) : undefined;
 
   const [styles] = useState<TemplateStyles>(defaultStyles);
   const [themeGroups, setThemeGroups] = useState<ThemeGroup[]>([]);
@@ -23,7 +24,10 @@ export default function ClippingPreviewPage() {
   const newsQuery = trpc.news.list.useQuery(undefined, {
     staleTime: 5 * 60 * 1000, // 5 min cache
   });
-  const groupsQuery = trpc.groups.list.useQuery({ userId });
+  const groupsQuery = trpc.groups.list.useQuery(
+    { userId: userIdStr ?? '' },
+    { enabled: !authLoading && userIdStr !== undefined, staleTime: 30_000 }
+  );
   const groups = groupsQuery.data ?? [];
 
   // tRPC mutation for sending email
@@ -82,7 +86,7 @@ export default function ClippingPreviewPage() {
         to: [testEmail.trim()],
         subject,
         html,
-        userId,
+        userId: userIdStr ?? '',
         sendType: 'test',
       });
 
@@ -134,7 +138,7 @@ export default function ClippingPreviewPage() {
         to: emails,
         subject,
         html,
-        userId,
+        userId: userIdStr ?? '',
         groupName,
         sendType: 'manual',
       });

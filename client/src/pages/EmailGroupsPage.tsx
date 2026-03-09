@@ -6,6 +6,7 @@ import { trpc } from '../lib/trpc';
 export default function EmailGroupsPage() {
   const { user, loading: authLoading } = useAppAuth();
   const userId = user?.id;
+  const userIdStr = userId !== undefined ? String(userId) : undefined;
 
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
   const [showNewGroup, setShowNewGroup] = useState(false);
@@ -16,8 +17,8 @@ export default function EmailGroupsPage() {
 
   // tRPC queries — only fire after auth resolves
   const groupsQuery = trpc.groups.list.useQuery(
-    { userId: String(userId) },
-    { enabled: !authLoading && userId !== undefined, staleTime: 30_000 }
+    { userId: userIdStr ?? '' },
+    { enabled: !authLoading && userIdStr !== undefined, staleTime: 30_000 }
   );
   const membersQuery = trpc.members.list.useQuery(
     { groupId: selectedGroupId! },
@@ -29,13 +30,13 @@ export default function EmailGroupsPage() {
   // Mutations
   const createGroupMut = trpc.groups.create.useMutation({
     onSuccess: () => {
-      utils.groups.list.invalidate({ userId });
+      utils.groups.list.invalidate({ userId: userIdStr ?? '' });
     },
   });
 
   const deleteGroupMut = trpc.groups.delete.useMutation({
     onSuccess: () => {
-      utils.groups.list.invalidate({ userId });
+      utils.groups.list.invalidate({ userId: userIdStr ?? '' });
     },
   });
 
@@ -66,7 +67,7 @@ export default function EmailGroupsPage() {
     await createGroupMut.mutateAsync({
       name: newGroupName.trim(),
       description: newGroupDesc.trim() || undefined,
-      userId,
+      userId: userIdStr ?? '',
     });
 
     setNewGroupName('');
@@ -76,7 +77,7 @@ export default function EmailGroupsPage() {
 
   const handleDeleteGroup = async (id: number) => {
     if (selectedGroupId === id) setSelectedGroupId(null);
-    await deleteGroupMut.mutateAsync({ id, userId });
+    await deleteGroupMut.mutateAsync({ id, userId: userIdStr ?? '' });
   };
 
   const handleAddMember = async (e: React.FormEvent) => {
