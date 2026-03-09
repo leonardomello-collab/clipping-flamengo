@@ -11,7 +11,15 @@ export default function ClippingPreviewPage() {
   const userId = user?.id;
   const userIdStr = userId !== undefined ? String(userId) : undefined;
 
-  const [styles] = useState<TemplateStyles>(defaultStyles);
+  const [styles, setStyles] = useState<TemplateStyles>(defaultStyles);
+
+  // Carrega os estilos salvos do template
+  const stylesQuery = trpc.template.getStyles.useQuery(undefined, { staleTime: 30_000 });
+  useEffect(() => {
+    if (stylesQuery.data) {
+      setStyles({ ...defaultStyles, ...stylesQuery.data } as TemplateStyles);
+    }
+  }, [stylesQuery.data]);
   const [themeGroups, setThemeGroups] = useState<ThemeGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const [subject, setSubject] = useState('Clipping de Noticias');

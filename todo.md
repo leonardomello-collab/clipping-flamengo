@@ -100,3 +100,4 @@
 - [x] Convites: bloquear convite já utilizado (campo usedAt/usedBy)
 - [x] Convites: listar convites ativos na página de usuários com opção de deleção
 - [x] Template: reformular cabeçalho — banner de imagem 21:9 com upload/drag-drop para S3, data/hora de envio em fundo branco abaixo; fallback para cabeçalho texto quando sem imagem
+- [x] Bug: estilos salvos na aba Template não refletem na aba Preview & Envio nem no email gerado — corrigido: ClippingPreviewPage agora carrega estilos via trpc.template.getStyles; scheduler.ts agora carrega estilos do banco (getAiCache) antes de gerar o HTML

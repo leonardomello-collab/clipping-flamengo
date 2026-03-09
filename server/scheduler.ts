@@ -143,7 +143,20 @@ async function processSchedule(schedule: any, currentDate: string, currentDateFo
     // Use the SAME buildClippingGroups and renderClippingHTML as the frontend
     // This guarantees the scheduled email is 100% identical to the Preview & Envio email
     const themeGroups = buildClippingGroups(articles, aiSummaryMap);
-    const html = renderClippingHTML(themeGroups, defaultClippingStyles, currentDateFormatted);
+
+    // Carrega os estilos salvos do template (mesmos da aba Template do painel)
+    let templateStyles = { ...defaultClippingStyles };
+    try {
+      const savedStyles = await getAiCache('template_styles');
+      if (savedStyles && typeof savedStyles === 'object') {
+        templateStyles = { ...defaultClippingStyles, ...(savedStyles as Record<string, string>) };
+        console.log(`  🎨 Estilos do template carregados do banco`);
+      }
+    } catch (e) {
+      console.warn(`  ⚠️ Não foi possível carregar estilos do template, usando padrão:`, e);
+    }
+
+    const html = renderClippingHTML(themeGroups, templateStyles, currentDateFormatted);
     const subject = `Clipping de Notícias - ${currentDateFormatted}`;
 
     // Mark as sent BEFORE sending emails to prevent duplicate sends in race conditions
