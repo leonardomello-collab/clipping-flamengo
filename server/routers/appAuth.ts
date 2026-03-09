@@ -28,6 +28,7 @@ import {
   createPasswordResetToken,
   findValidResetToken,
   markResetTokenUsed,
+  reactivateAppUser,
 } from "../authDb";
 import { createEmailTransporter, sendClippingEmail } from "../emailSender";
 
@@ -158,14 +159,27 @@ export const appAuthRouter = router({
 
       // Check if email already exists
       const existing = await findAppUserByEmail(input.email);
-      if (existing) throw new TRPCError({ code: "CONFLICT", message: "Este email já está cadastrado" });
+      if (existing && existing.isActive) {
+        // Active user — block registration
+        throw new TRPCError({ code: "CONFLICT", message: "Este email já está cadastrado e ativo" });
+      }
 
-      await createAppUser({
-        name: input.name,
-        email: input.email,
-        password: input.password,
-        role: invite.role,
-      });
+      if (existing && !existing.isActive) {
+        // Deactivated user — reactivate with new credentials and role from invite
+        await reactivateAppUser(existing.id, {
+          name: input.name,
+          password: input.password,
+          role: invite.role,
+        });
+      } else {
+        // New user — create fresh account
+        await createAppUser({
+          name: input.name,
+          email: input.email,
+          password: input.password,
+          role: invite.role,
+        });
+      }
 
       const newUser = await findAppUserByEmail(input.email);
       if (!newUser) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Erro ao criar usuário" });

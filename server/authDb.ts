@@ -79,6 +79,21 @@ export async function updateAppUserPassword(userId: number, newPassword: string)
   return (await db()).update(appUsers).set({ passwordHash }).where(eq(appUsers.id, userId));
 }
 
+export async function reactivateAppUser(userId: number, data: {
+  name: string;
+  password: string;
+  role: "validador" | "editor" | "administrador";
+}) {
+  const passwordHash = await bcrypt.hash(data.password, 12);
+  return (await db()).update(appUsers).set({
+    name: data.name,
+    passwordHash,
+    role: data.role,
+    isActive: true,
+    lastLoginAt: null,
+  }).where(eq(appUsers.id, userId));
+}
+
 // ─── Invites ──────────────────────────────────────────────────────────────────
 
 export async function createInvite(data: {
