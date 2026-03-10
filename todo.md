@@ -108,3 +108,4 @@
 - [x] Inteligência: página IntelligencePage (admin-only) com 3 campos de prompt e métricas
 - [x] Inteligência: NewsPage separar notícias irrelevantes das relevantes
 - [x] Bug: aba Inteligência mostra "acesso restrito" para todos, inclusive administradores — corrigido: IntelligencePage comparava role com "admin" (inglês) mas o valor real no banco é "administrador" (português)
+- [x] Bug: textarea de prompts na aba Inteligência com texto ilegível — corrigido: fundo slate-900 com texto slate-100 explícito tanto no modo visualização quanto edição

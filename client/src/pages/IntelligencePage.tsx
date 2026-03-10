@@ -145,12 +145,12 @@ function PromptCard({
         <Textarea
           value={editText}
           onChange={(e) => setEditText(e.target.value)}
-          className="min-h-[200px] font-mono text-sm resize-y"
+          className="min-h-[200px] font-mono text-sm resize-y !bg-slate-900 !text-slate-100 border-slate-600 placeholder:text-slate-400"
           placeholder="Digite o prompt..."
         />
       ) : (
-        <div className="rounded-lg bg-muted/50 border border-border p-4">
-          <pre className="text-sm text-muted-foreground whitespace-pre-wrap font-mono leading-relaxed">
+        <div className="rounded-lg bg-slate-900 border border-slate-700 p-4">
+          <pre className="text-sm text-slate-100 whitespace-pre-wrap font-mono leading-relaxed">
             {data.promptText}
           </pre>
         </div>
