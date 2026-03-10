@@ -153,3 +153,35 @@ export const passwordResetTokens = mysqlTable("password_reset_tokens", {
 
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+
+/**
+ * AI Prompts — editable prompts for classification, summaries and filter
+ * Managed by admins via the Intelligence tab
+ */
+export const aiPrompts = mysqlTable("ai_prompts", {
+  id: int("id").autoincrement().primaryKey(),
+  promptKey: varchar("promptKey", { length: 64 }).notNull().unique(), // 'classification' | 'summaries' | 'filter'
+  promptText: text("promptText").notNull(),
+  model: varchar("model", { length: 64 }).default("gpt-4o-mini").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  updatedBy: int("updatedBy"), // app_users.id
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type AiPrompt = typeof aiPrompts.$inferSelect;
+export type InsertAiPrompt = typeof aiPrompts.$inferInsert;
+
+/**
+ * AI Token Usage — tracks token consumption per prompt per sync run
+ */
+export const aiTokenUsage = mysqlTable("ai_token_usage", {
+  id: int("id").autoincrement().primaryKey(),
+  promptKey: varchar("promptKey", { length: 64 }).notNull(), // 'classification' | 'summaries' | 'filter'
+  inputTokens: int("inputTokens").default(0).notNull(),
+  outputTokens: int("outputTokens").default(0).notNull(),
+  totalTokens: int("totalTokens").default(0).notNull(),
+  recordedAt: timestamp("recordedAt").defaultNow().notNull(),
+}, (t) => [index("idx_ai_token_usage_promptKey_recordedAt").on(t.promptKey, t.recordedAt)]);
+
+export type AiTokenUsage = typeof aiTokenUsage.$inferSelect;
+export type InsertAiTokenUsage = typeof aiTokenUsage.$inferInsert;

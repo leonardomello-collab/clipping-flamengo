@@ -28,6 +28,17 @@ vi.mock("./db", () => ({
   deleteSchedule: vi.fn().mockResolvedValue(undefined),
   getSendHistory: vi.fn().mockResolvedValue([]),
   createSendHistory: vi.fn().mockImplementation(async (data: any) => ({ id: 1, ...data })),
+  getAiCache: vi.fn().mockResolvedValue(null),
+  setAiCache: vi.fn().mockResolvedValue(undefined),
+  getAiPrompt: vi.fn().mockResolvedValue(null),
+  setAiPrompt: vi.fn().mockResolvedValue(undefined),
+  getAllAiPrompts: vi.fn().mockResolvedValue([]),
+  getTokenUsageStats: vi.fn().mockResolvedValue({ avgDailyTokens: null, hasEnoughData: false, promptUpdatedAt: null }),
+  DEFAULT_PROMPTS: {
+    classification: 'mock classification prompt',
+    summaries: 'mock summaries prompt',
+    filter: 'Todas as notícias são relevantes',
+  },
 }));
 
 // Import after mocking

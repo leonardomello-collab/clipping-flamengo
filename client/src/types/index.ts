@@ -102,4 +102,5 @@ export type Page =
   | 'preview'
   | 'schedule'
   | 'history'
-  | 'users';
+  | 'users'
+  | 'intelligence';

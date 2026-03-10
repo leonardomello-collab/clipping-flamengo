@@ -3,10 +3,12 @@
  *
  * Estas funções são chamadas UMA VEZ a cada ciclo de sincronização do BigQuery (15 min).
  * Os resultados são salvos na tabela `ai_cache` do banco e servidos ao frontend sem nova chamada à API.
+ * Os prompts são carregados da tabela `ai_prompts` para permitir edição pelo administrador.
+ * O uso de tokens é registrado na tabela `ai_token_usage`.
  */
 
 import { ENV } from "./_core/env";
-import { setAiCache } from "./db";
+import { setAiCache, getAiPrompt, recordTokenUsage, DEFAULT_PROMPTS } from "./db";
 
 export type WordCloudItem = { word: string; weight: number };
 export type CategorySummary = { theme: string; summary: string };
@@ -34,7 +36,7 @@ Responda APENAS com JSON válido no formato:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         messages: [
           { role: "system", content: systemMsg },
           { role: "user", content: `Títulos das notícias:\n${titlesText}` },
@@ -56,12 +58,10 @@ Responda APENAS com JSON válido no formato:
       parsed = JSON.parse(content) as { words?: WordCloudItem[] };
     } catch (parseErr: any) {
       console.error("[aiGenerator] wordCloud JSON parse error:", parseErr.message);
-      console.error("[aiGenerator] wordCloud raw content (first 500):", content.substring(0, 500));
       return [];
     }
     const words = parsed.words ?? [];
 
-    // Salvar no cache
     await setAiCache("word_cloud", words);
     console.log(`[aiGenerator] ✅ Nuvem de palavras gerada: ${words.length} palavras`);
     return words;
@@ -78,14 +78,13 @@ export async function generateCategorySummaries(
 ): Promise<CategorySummary[]> {
   if (!ENV.openaiApiKey || groups.length === 0) return [];
 
+  // Load prompt from DB (falls back to default if not set)
+  const promptData = await getAiPrompt("summaries");
+  const systemMsg = promptData?.promptText ?? DEFAULT_PROMPTS.summaries;
+
   const prompt = groups.map(g =>
     `Categoria: ${g.theme}\nNotícias:\n${g.titles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
   ).join('\n\n');
-
-  const systemMsg = `Você é um editor de clipping executivo do Flamengo.
-Para cada categoria listada, escreva UM parágrafo curto (máximo 4 linhas, até 300 caracteres) resumindo o que está acontecendo naquele tema, com base nos títulos das notícias. Seja direto e informativo, como um editor de jornal. Não liste as manchetes — escreva um resumo narrativo.
-Responda APENAS com JSON válido no formato:
-{"summaries":[{"theme":"Nome da Categoria","summary":"Texto do resumo"}]}`;
 
   try {
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -95,7 +94,7 @@ Responda APENAS com JSON válido no formato:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-5-mini",
+        model: "gpt-4o-mini",
         messages: [
           { role: "system", content: systemMsg },
           { role: "user", content: prompt },
@@ -112,6 +111,18 @@ Responda APENAS com JSON válido no formato:
     }
 
     const data = await res.json();
+
+    // Track token usage
+    if (data.usage) {
+      await recordTokenUsage({
+        promptKey: "summaries",
+        inputTokens: data.usage.prompt_tokens ?? 0,
+        outputTokens: data.usage.completion_tokens ?? 0,
+        totalTokens: data.usage.total_tokens ?? 0,
+        recordedAt: new Date(),
+      }).catch((e) => console.warn("[aiGenerator] Failed to record token usage:", e));
+    }
+
     const content = data.choices?.[0]?.message?.content ?? "{}";
     const parsed = JSON.parse(content) as { summaries?: CategorySummary[] };
 
@@ -126,7 +137,6 @@ Responda APENAS com JSON válido no formato:
       summaries = groups.map(g => ({ theme: g.theme, summary: g.titles.slice(0, 3).join(' | ') }));
     }
 
-    // Salvar no cache
     await setAiCache("category_summaries", summaries);
     console.log(`[aiGenerator] ✅ Resumos gerados: ${summaries.length} categorias`);
     return summaries;

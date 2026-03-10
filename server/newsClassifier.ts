@@ -1,11 +1,13 @@
 /**
- * News Classifier via ChatGPT (gpt-5-mini)
+ * News Classifier via ChatGPT (gpt-4o-mini)
  *
  * Recebe uma lista de artigos e retorna cada um com um tema atribuído pela IA.
- * Notícias sobre o Flamengo são agrupadas por tema relevante.
- * Notícias não relacionadas ao Flamengo vão para "Outros Assuntos".
+ * O prompt de classificação é carregado do banco (tabela ai_prompts) para permitir
+ * edição pelo administrador via aba de Inteligência.
+ * O uso de tokens é registrado na tabela ai_token_usage.
  */
 import { ENV } from "./_core/env";
+import { getAiPrompt, recordTokenUsage, DEFAULT_PROMPTS } from "./db";
 
 export interface ArticleInput {
   id: string;
@@ -18,32 +20,19 @@ export interface ArticleClassified {
   theme: string;
 }
 
-const SYSTEM_PROMPT = `Você é um assistente especializado em análise de notícias sobre o Flamengo para um clipping executivo.
-
-Receberá uma lista de artigos jornalísticos e deverá classificar CADA UM com exatamente UM tema.
-
-REGRAS OBRIGATÓRIAS:
-1. CADA artigo deve aparecer EXATAMENTE UMA VEZ na resposta — sem repetições, sem omissões
-2. Notícias do Flamengo: agrupe em 3 a 8 temas relevantes e específicos (máximo 30 caracteres por nome)
-3. Notícias que NÃO são sobre o Flamengo (outros clubes, política, economia, etc.): tema = "Outros Assuntos"
-4. Notícias do Flamengo sem tema específico: tema = "Outros Destaques"
-5. Exemplos de bons temas: "Leonardo Jardim", "Final do Carioca", "Mercado de Transferências", "Filipe Luís", "Polêmicas", "Lesões", "Brasileirão"
-6. Responda APENAS com JSON válido, sem texto adicional, sem markdown, sem explicações
-7. O array "articles" deve ter EXATAMENTE o mesmo número de elementos que a lista recebida
-
-FORMATO DE RESPOSTA (JSON puro):
-{"articles":[{"id":"ID_AQUI","theme":"Nome do Tema"},{"id":"ID_AQUI","theme":"Nome do Tema"}]}`;
-
 export async function classifyArticlesWithAI(
   articles: ArticleInput[]
 ): Promise<Map<string, string>> {
   const themeMap = new Map<string, string>();
 
   if (!ENV.openaiApiKey || articles.length === 0) {
-    // Fallback: all as "Outros Destaques"
     articles.forEach((a) => themeMap.set(a.id, "Outros Destaques"));
     return themeMap;
   }
+
+  // Load prompt from DB (falls back to default if not set)
+  const promptData = await getAiPrompt("classification");
+  const systemPrompt = promptData?.promptText ?? DEFAULT_PROMPTS.classification;
 
   // Process in batches of 50 to stay within token limits
   const BATCH_SIZE = 50;
@@ -51,6 +40,9 @@ export async function classifyArticlesWithAI(
   for (let i = 0; i < articles.length; i += BATCH_SIZE) {
     batches.push(articles.slice(i, i + BATCH_SIZE));
   }
+
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
 
   for (const batch of batches) {
     const userMessage = JSON.stringify(
@@ -69,9 +61,9 @@ export async function classifyArticlesWithAI(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-5-mini",
+          model: "gpt-4o-mini",
           messages: [
-            { role: "system", content: SYSTEM_PROMPT },
+            { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },
           ],
           max_completion_tokens: 8000,
@@ -87,6 +79,13 @@ export async function classifyArticlesWithAI(
       }
 
       const data = await res.json();
+
+      // Track token usage
+      if (data.usage) {
+        totalInputTokens += data.usage.prompt_tokens ?? 0;
+        totalOutputTokens += data.usage.completion_tokens ?? 0;
+      }
+
       const content = data.choices?.[0]?.message?.content ?? "{}";
 
       let parsed: { articles?: { id: string; theme: string }[] };
@@ -99,7 +98,6 @@ export async function classifyArticlesWithAI(
       }
 
       if (parsed.articles && Array.isArray(parsed.articles)) {
-        // Garantir que cada ID receba apenas UM tema (primeiro encontrado)
         const seenIds = new Set<string>();
         parsed.articles.forEach((item) => {
           if (item.id && item.theme && !seenIds.has(item.id)) {
@@ -109,7 +107,6 @@ export async function classifyArticlesWithAI(
         });
       }
 
-      // Fill any missing articles with fallback
       batch.forEach((a) => {
         if (!themeMap.has(a.id)) {
           themeMap.set(a.id, "Outros Destaques");
@@ -119,6 +116,17 @@ export async function classifyArticlesWithAI(
       console.error("[NewsClassifier] Error:", err.message);
       batch.forEach((a) => themeMap.set(a.id, "Outros Destaques"));
     }
+  }
+
+  // Record token usage for this run
+  if (totalInputTokens > 0 || totalOutputTokens > 0) {
+    await recordTokenUsage({
+      promptKey: "classification",
+      inputTokens: totalInputTokens,
+      outputTokens: totalOutputTokens,
+      totalTokens: totalInputTokens + totalOutputTokens,
+      recordedAt: new Date(),
+    }).catch((e) => console.warn("[NewsClassifier] Failed to record token usage:", e));
   }
 
   return themeMap;

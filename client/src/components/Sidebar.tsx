@@ -7,6 +7,7 @@ import {
   Clock,
   History,
   UserCog,
+  Brain,
 } from 'lucide-react';
 import type { Page } from '../types';
 import { useAppAuth } from '@/contexts/AppAuthContext';
@@ -26,6 +27,7 @@ const navItems: { page: Page; label: string; icon: typeof LayoutDashboard; roles
   { page: 'schedule', label: 'Agendamento', icon: Clock, roles: ['editor', 'administrador'] },
   { page: 'history', label: 'Histórico', icon: History },
   { page: 'users', label: 'Usuários', icon: UserCog, roles: ['administrador'] },
+  { page: 'intelligence', label: 'Inteligência', icon: Brain, roles: ['administrador'] },
 ];
 
 export default function Sidebar({ currentPage, onNavigate }: SidebarProps) {

@@ -10,6 +10,7 @@ import ClippingPreviewPage from './pages/ClippingPreviewPage';
 import SchedulePage from './pages/SchedulePage';
 import HistoryPage from './pages/HistoryPage';
 import UsersPage from './pages/UsersPage';
+import IntelligencePage from './pages/IntelligencePage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import InvitePage from './pages/InvitePage';
 import type { Page } from './types';
@@ -32,6 +33,7 @@ function renderPage(page: Page, onNavigate: (p: Page) => void) {
     case 'schedule': return <SchedulePage />;
     case 'history': return <HistoryPage />;
     case 'users': return <UsersPage />;
+    case 'intelligence': return <IntelligencePage />;
   }
 }
 

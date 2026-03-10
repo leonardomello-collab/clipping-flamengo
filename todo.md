@@ -101,3 +101,9 @@
 - [x] Convites: listar convites ativos na página de usuários com opção de deleção
 - [x] Template: reformular cabeçalho — banner de imagem 21:9 com upload/drag-drop para S3, data/hora de envio em fundo branco abaixo; fallback para cabeçalho texto quando sem imagem
 - [x] Bug: estilos salvos na aba Template não refletem na aba Preview & Envio nem no email gerado — corrigido: ClippingPreviewPage agora carrega estilos via trpc.template.getStyles; scheduler.ts agora carrega estilos do banco (getAiCache) antes de gerar o HTML
+- [x] Inteligência: schema de banco para prompts (ai_prompts) e uso de tokens (ai_token_usage)
+- [x] Inteligência: extrair prompts atuais do bigquerySync para o banco; rastrear tokens por prompt
+- [x] Inteligência: filtro de notícias irrelevantes no pipeline de sincronização (antes de classificar)
+- [x] Inteligência: procedures tRPC para CRUD de prompts e leitura de estatísticas de tokens
+- [x] Inteligência: página IntelligencePage (admin-only) com 3 campos de prompt e métricas
+- [x] Inteligência: NewsPage separar notícias irrelevantes das relevantes

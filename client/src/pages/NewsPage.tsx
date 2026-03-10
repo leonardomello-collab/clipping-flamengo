@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Newspaper, Clock, ExternalLink, RefreshCw, Database } from 'lucide-react';
+import { Newspaper, Clock, ExternalLink, RefreshCw, Database, EyeOff, ChevronDown } from 'lucide-react';
 import { trpc } from '../lib/trpc';
 import type { NewsArticle, ThemeGroup } from '../types';
 
@@ -44,6 +44,10 @@ export default function NewsPage() {
   const newsQuery = trpc.news.list.useQuery(undefined, {
     staleTime: 2 * 60 * 1000,
   });
+  const irrelevantQuery = trpc.intelligence.irrelevantNews.useQuery(undefined, {
+    staleTime: 2 * 60 * 1000,
+  });
+  const [showIrrelevant, setShowIrrelevant] = useState(false);
   // Buscar resumos do cache do banco (gerados no ciclo de sync do BigQuery)
   const summariesQuery = trpc.news.categorySummaries.useQuery();
   const syncMutation = trpc.news.sync.useMutation();
@@ -130,6 +134,56 @@ export default function NewsPage() {
             : 'bg-red-50 text-red-700 border-red-200'
         }`}>
           {syncMessage.text}
+        </div>
+      )}
+
+      {/* Seção de notícias irrelevantes */}
+      {(irrelevantQuery.data ?? []).length > 0 && (
+        <div className="mb-6">
+          <button
+            onClick={() => setShowIrrelevant(!showIrrelevant)}
+            className="w-full flex items-center justify-between px-4 py-3 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors text-sm text-slate-600 font-medium"
+          >
+            <span className="flex items-center gap-2">
+              <EyeOff size={15} className="text-slate-400" />
+              Notícias filtradas como irrelevantes ({irrelevantQuery.data!.length})
+            </span>
+            <ChevronDown size={16} className={`transition-transform text-slate-400 ${showIrrelevant ? 'rotate-180' : ''}`} />
+          </button>
+          {showIrrelevant && (
+            <div className="mt-2 bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+              <div className="divide-y divide-slate-50">
+                {(irrelevantQuery.data ?? []).map((article: any) => (
+                  <div key={article.id} className="p-4 hover:bg-slate-50/50 transition-colors opacity-70">
+                    <div className="flex gap-3">
+                      {article.image && (
+                        <img
+                          src={article.image}
+                          alt=""
+                          className="w-16 h-11 rounded-lg object-cover flex-shrink-0"
+                          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                        />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="font-medium text-slate-600 text-sm leading-snug">{article.title}</h4>
+                          {article.link && (
+                            <a href={article.link} target="_blank" rel="noopener noreferrer" className="flex-shrink-0 text-slate-300 hover:text-sky-500 transition-colors">
+                              <ExternalLink size={13} />
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 mt-1">
+                          <span className="text-xs text-slate-400 flex items-center gap-1"><Clock size={11} />{article.published_at}</span>
+                          {article.source && <span className="text-xs text-slate-400">{article.source}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

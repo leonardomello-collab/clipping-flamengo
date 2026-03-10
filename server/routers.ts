@@ -10,8 +10,13 @@ import {
   getSendHistory, createSendHistory,
   getAiCache,
   setAiCache,
+  getAiPrompt,
+  setAiPrompt,
+  getAllAiPrompts,
+  getTokenUsageStats,
+  DEFAULT_PROMPTS,
 } from "./db";
-import { fetchNewsFromSupabase } from "./supabaseNews";
+import { fetchNewsFromSupabase, fetchIrrelevantNewsFromSupabase } from "./supabaseNews";
 import { syncBigQueryToSupabase } from "./bigquerySync";
 import { createEmailTransporter, sendClippingEmail } from "./emailSender";
 import { appAuthRouter } from "./routers/appAuth";
@@ -237,6 +242,44 @@ export const appRouter = router({
         return { url };
       }),
   }),
+  // ─── Intelligence (Admin-only) ──────────────────────────────────
+  intelligence: router({
+    // Get all 3 prompts with their stats
+    getPrompts: publicProcedure.query(async () => {
+      const keys = ['classification', 'summaries', 'filter'] as const;
+      const results = await Promise.all(keys.map(async (key) => {
+        const prompt = await getAiPrompt(key);
+        const stats = await getTokenUsageStats(key, 3);
+        return {
+          key,
+          promptText: prompt?.promptText ?? DEFAULT_PROMPTS[key] ?? '',
+          model: prompt?.model ?? 'gpt-4o-mini',
+          updatedAt: prompt?.updatedAt ?? null,
+          avgDailyTokens: stats.avgDailyTokens,
+          hasEnoughData: stats.hasEnoughData,
+        };
+      }));
+      return results;
+    }),
+
+    // Save a prompt (admin only in practice, but protected at UI level)
+    savePrompt: publicProcedure
+      .input(z.object({
+        key: z.enum(['classification', 'summaries', 'filter']),
+        promptText: z.string().min(1),
+        userId: z.number().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        await setAiPrompt(input.key, input.promptText, input.userId);
+        return { success: true };
+      }),
+
+    // Get irrelevant news
+    irrelevantNews: publicProcedure.query(async () => {
+      return fetchIrrelevantNewsFromSupabase();
+    }),
+  }),
+
   // ─── Email Send ──────────────────────────────────────────────────
   email: router({
     send: publicProcedure

@@ -10,6 +10,7 @@ import { importPKCS8, SignJWT } from "jose";
 import { createClient } from "@supabase/supabase-js";
 import { ENV } from "./_core/env";
 import { classifyArticlesWithAI } from "./newsClassifier";
+import { filterArticlesWithAI } from "./newsFilter";
 import { generateWordCloud, generateCategorySummaries } from "./aiGenerator";
 import * as fs from "fs";
 import * as path from "path";
@@ -262,7 +263,7 @@ function mapRowToArticle(row: Record<string, string>) {
 
 // ─── Supabase Upsert ─────────────────────────────────────────────────
 
-async function upsertToSupabase(articles: ReturnType<typeof mapRowToArticle>[]): Promise<number> {
+async function upsertToSupabase(articles: (ReturnType<typeof mapRowToArticle> & { _irrelevant?: boolean })[]): Promise<number> {
   if (!ENV.supabaseUrl || ENV.supabaseUrl.includes("example")) {
     throw new Error("Supabase não configurado");
   }
@@ -274,7 +275,7 @@ async function upsertToSupabase(articles: ReturnType<typeof mapRowToArticle>[]):
   // Delete all existing news and re-insert fresh data
   await supabase.from("news").delete().neq("id", "00000000-0000-0000-0000-000000000000");
 
-  const rows = articles.map(({ _theme, ...rest }) => ({ ...rest, theme: _theme }));
+  const rows = articles.map(({ _theme, _irrelevant, ...rest }) => ({ ...rest, theme: _theme, is_irrelevant: _irrelevant ?? false }));
 
   const { error } = await supabase.from("news").insert(rows);
 
@@ -304,12 +305,36 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
 
     const rawArticles = rows.map(mapRowToArticle).filter((a) => a.title.length > 0);
 
-    // Use AI to classify articles if OpenAI key is available
-    let themeMap: Map<string, string> | null = null;
+    // ── Etapa 1: Filtrar notícias irrelevantes via IA ──────────────────────
+    let irrelevantIds = new Set<string>();
     if (ENV.openaiApiKey) {
-      console.log(`[BigQuerySync] Classificando ${rawArticles.length} notícias com ChatGPT...`);
+      console.log(`[BigQuerySync] Filtrando ${rawArticles.length} notícias com ChatGPT...`);
       try {
-        const inputForAI = rawArticles.map((a, i) => ({
+        const inputForFilter = rawArticles.map((a, i) => ({
+          id: String(i),
+          title: a.title,
+          description: a.description,
+        }));
+        const filterResult = await filterArticlesWithAI(inputForFilter);
+        irrelevantIds = new Set(filterResult.irrelevant);
+        console.log(`[BigQuerySync] Filtro concluído: ${filterResult.relevant.length} relevantes, ${filterResult.irrelevant.length} irrelevantes`);
+      } catch (err: any) {
+        console.error(`[BigQuerySync] Erro no filtro IA, tratando todas como relevantes: ${err.message}`);
+      }
+    }
+
+    // Separate relevant and irrelevant articles
+    const relevantArticles = rawArticles.filter((_, i) => !irrelevantIds.has(String(i)));
+    const irrelevantArticles = rawArticles
+      .filter((_, i) => irrelevantIds.has(String(i)))
+      .map((a) => ({ ...a, _theme: 'Irrelevante' }));
+
+    // ── Etapa 2: Classificar notícias relevantes via IA ───────────────────
+    let themeMap: Map<string, string> | null = null;
+    if (ENV.openaiApiKey && relevantArticles.length > 0) {
+      console.log(`[BigQuerySync] Classificando ${relevantArticles.length} notícias relevantes com ChatGPT...`);
+      try {
+        const inputForAI = relevantArticles.map((a, i) => ({
           id: String(i),
           title: a.title,
           description: a.description,
@@ -322,18 +347,25 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
     }
 
     // Apply AI themes or fallback to regex-based classification
-    const articles = rawArticles.map((a, i) => ({
+    const classifiedArticles = relevantArticles.map((a, i) => ({
       ...a,
       _theme: themeMap?.get(String(i)) ?? a._theme,
+      _irrelevant: false,
     }));
 
-    const synced = await upsertToSupabase(articles);
+    // Merge relevant + irrelevant for upsert
+    const allArticles = [
+      ...classifiedArticles,
+      ...irrelevantArticles.map((a) => ({ ...a, _irrelevant: true })),
+    ];
 
-    const themes = [...new Set(articles.map((a) => a._theme))];
+    const synced = await upsertToSupabase(allArticles);
 
-    // ── Gerar nuvem de palavras e resumos via IA (salvar no cache do banco) ──
-    if (ENV.openaiApiKey) {
-      const titles = articles.map((a) => a.title);
+    const themes = [...new Set(classifiedArticles.map((a) => a._theme))];
+
+    // ── Etapa 3: Gerar nuvem de palavras e resumos via IA ─────────────────
+    if (ENV.openaiApiKey && classifiedArticles.length > 0) {
+      const titles = classifiedArticles.map((a) => a.title);
 
       // Nuvem de palavras (15 palavras)
       generateWordCloud(titles).catch((err) =>
@@ -342,7 +374,7 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
 
       // Resumos por categoria
       const groupMap = new Map<string, string[]>();
-      for (const a of articles) {
+      for (const a of classifiedArticles) {
         if (!groupMap.has(a._theme)) groupMap.set(a._theme, []);
         groupMap.get(a._theme)!.push(a.title);
       }
@@ -353,7 +385,7 @@ export async function syncBigQueryToSupabase(): Promise<{ success: boolean; sync
     }
 
     const method = themeMap ? "IA" : "regex";
-    const message = `${synced} notícias sincronizadas em ${themes.length} temas (${method})`;
+    const message = `${synced} notícias sincronizadas: ${classifiedArticles.length} relevantes em ${themes.length} temas, ${irrelevantArticles.length} irrelevantes (${method})`;
     console.log(`[BigQuerySync] ✅ ${message}`);
 
     return { success: true, synced, message };

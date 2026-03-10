@@ -22,6 +22,7 @@ export interface MappedNewsArticle {
   image: string;
   conteudo: string;
   theme: string;
+  is_irrelevant: boolean;
   created_at: string;
 }
 
@@ -35,6 +36,7 @@ interface SupabaseNewsRow {
   published_at: string;
   image_url: string | null;
   theme: string | null;
+  is_irrelevant: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -60,11 +62,12 @@ function mapRow(row: SupabaseNewsRow): MappedNewsArticle {
     image: row.image_url ?? "",
     conteudo: row.description ?? "",
     theme: row.theme ?? "Outros Destaques",
+    is_irrelevant: row.is_irrelevant ?? false,
     created_at: row.created_at,
   };
 }
 
-export async function fetchNewsFromSupabase(): Promise<MappedNewsArticle[]> {
+export async function fetchNewsFromSupabase(includeIrrelevant = false): Promise<MappedNewsArticle[]> {
   const client = getSupabaseClient();
   if (!client) {
     console.warn("[supabaseNews] Supabase não configurado, retornando array vazio");
@@ -72,13 +75,43 @@ export async function fetchNewsFromSupabase(): Promise<MappedNewsArticle[]> {
   }
 
   try {
-    const { data, error } = await client
+    let query = client
       .from("news")
       .select("*")
       .order("published_at", { ascending: false });
 
+    if (!includeIrrelevant) {
+      query = query.or("is_irrelevant.is.null,is_irrelevant.eq.false");
+    }
+
+    const { data, error } = await query;
+
     if (error) {
       console.error("[supabaseNews] Erro ao buscar notícias:", error.message);
+      return [];
+    }
+
+    const rows = (data ?? []) as SupabaseNewsRow[];
+    return rows.map(mapRow);
+  } catch (err: any) {
+    console.error("[supabaseNews] Erro de conexão:", err.message);
+    return [];
+  }
+}
+
+export async function fetchIrrelevantNewsFromSupabase(): Promise<MappedNewsArticle[]> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+
+  try {
+    const { data, error } = await client
+      .from("news")
+      .select("*")
+      .eq("is_irrelevant", true)
+      .order("published_at", { ascending: false });
+
+    if (error) {
+      console.error("[supabaseNews] Erro ao buscar notícias irrelevantes:", error.message);
       return [];
     }
 

@@ -43,6 +43,13 @@
       "when": 1773079402092,
       "tag": "0005_clammy_miracleman",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1773149481621,
+      "tag": "0006_faulty_naoko",
+      "breakpoints": true
     }
   ]
 }
