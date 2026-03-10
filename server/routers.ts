@@ -253,7 +253,7 @@ export const appRouter = router({
         return {
           key,
           promptText: prompt?.promptText ?? DEFAULT_PROMPTS[key] ?? '',
-          model: prompt?.model ?? 'gpt-4o-mini',
+          model: prompt?.model ?? 'gpt-5-mini',
           updatedAt: prompt?.updatedAt ?? null,
           avgDailyTokens: stats.avgDailyTokens,
           hasEnoughData: stats.hasEnoughData,

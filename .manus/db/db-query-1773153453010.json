@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE ai_prompts SET model = 'gpt-5-mini' WHERE model = 'gpt-4o-mini' OR model IS NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 4SM2xYgKnir3ZL3.root --database cMi6Q4ycoJgBrbX6AWBjwg --execute UPDATE ai_prompts SET model = 'gpt-5-mini' WHERE model = 'gpt-4o-mini' OR model IS NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 63
+}

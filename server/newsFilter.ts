@@ -1,5 +1,5 @@
 /**
- * News Filter via ChatGPT (gpt-4o-mini)
+ * News Filter via ChatGPT (gpt-5-mini)
  *
  * Recebe uma lista de artigos e retorna dois grupos:
  *   - relevant: notícias que devem entrar no clipping
@@ -79,7 +79,7 @@ REGRAS:
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini",
           messages: [
             { role: "system", content: systemMsg },
             { role: "user", content: userMessage },

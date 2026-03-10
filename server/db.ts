@@ -263,7 +263,7 @@ export async function getAiPrompt(promptKey: string): Promise<{ promptText: stri
   if (result.length > 0) return { promptText: result[0].promptText, updatedAt: result[0].updatedAt, model: result[0].model };
   // Return default if not in DB yet
   const defaultText = DEFAULT_PROMPTS[promptKey];
-  if (defaultText) return { promptText: defaultText, updatedAt: new Date(0), model: 'gpt-4o-mini' };
+  if (defaultText) return { promptText: defaultText, updatedAt: new Date(), model: 'gpt-5-mini' };
   return null;
 }
 
@@ -271,8 +271,8 @@ export async function setAiPrompt(promptKey: string, promptText: string, updated
   const db = await getDb();
   if (!db) throw new Error('Database not available');
   await db.insert(aiPrompts)
-    .values({ promptKey, promptText, model: 'gpt-4o-mini', updatedBy: updatedBy ?? null, updatedAt: new Date(), createdAt: new Date() } as InsertAiPrompt)
-    .onDuplicateKeyUpdate({ set: { promptText, updatedBy: updatedBy ?? null, updatedAt: new Date() } });
+    .values({ promptKey, promptText, model: 'gpt-5-mini', updatedBy: updatedBy ?? null, updatedAt: new Date(), createdAt: new Date() } as InsertAiPrompt)
+    .onDuplicateKeyUpdate({ set: { promptText, model: 'gpt-5-mini', updatedBy: updatedBy ?? null, updatedAt: new Date() } });
 }
 
 export async function getAllAiPrompts() {

@@ -50,8 +50,8 @@ const PROMPT_META: Record<PromptKey, { label: string; description: string; icon:
 function formatDate(date: Date | null): string {
   if (!date) return "Nunca atualizado";
   const d = new Date(date);
-  if (d.getFullYear() === 1970) return "Usando prompt padrão";
   return d.toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",

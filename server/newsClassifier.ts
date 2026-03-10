@@ -1,5 +1,5 @@
 /**
- * News Classifier via ChatGPT (gpt-4o-mini)
+ * News Classifier via ChatGPT (gpt-5-mini)
  *
  * Recebe uma lista de artigos e retorna cada um com um tema atribuído pela IA.
  * O prompt de classificação é carregado do banco (tabela ai_prompts) para permitir
@@ -61,7 +61,7 @@ export async function classifyArticlesWithAI(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini",
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userMessage },

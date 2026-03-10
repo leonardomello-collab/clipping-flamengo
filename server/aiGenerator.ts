@@ -36,7 +36,7 @@ Responda APENAS com JSON válido no formato:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         messages: [
           { role: "system", content: systemMsg },
           { role: "user", content: `Títulos das notícias:\n${titlesText}` },
@@ -94,7 +94,7 @@ export async function generateCategorySummaries(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: "gpt-5-mini",
         messages: [
           { role: "system", content: systemMsg },
           { role: "user", content: prompt },

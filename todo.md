@@ -110,3 +110,7 @@
 - [x] Bug: aba Inteligência mostra "acesso restrito" para todos, inclusive administradores — corrigido: IntelligencePage comparava role com "admin" (inglês) mas o valor real no banco é "administrador" (português)
 - [x] Bug: textarea de prompts na aba Inteligência com texto ilegível — corrigido: fundo slate-900 com texto slate-100 explícito tanto no modo visualização quanto edição
 - [x] Bug: contraste ruim em toda a página Inteligência — corrigido: reescrita com cores explícitas (text-white, text-slate-300, text-slate-400, bg-slate-950) em todos os elementos, removendo dependência de variáveis CSS do tema
+- [x] Trocar modelo de gpt-4o-mini para gpt-5-mini em todos os prompts (aiPrompts.ts, newsClassifier.ts, aiGenerator.ts, newsFilter.ts)
+- [x] Corrigir data de última atualização na IntelligencePage: usar fuso horário de Rio de Janeiro (America/Sao_Paulo) e inicializar com data atual ao criar prompt
+- [x] Verificar e corrigir sincronização manual do BigQuery (botão na aba Notícias) conectada aos prompts da aba Inteligência
+- [x] Separar notícias relevantes das irrelevantes na aba Notícias com visual claro
