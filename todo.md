@@ -107,3 +107,4 @@
 - [x] Inteligência: procedures tRPC para CRUD de prompts e leitura de estatísticas de tokens
 - [x] Inteligência: página IntelligencePage (admin-only) com 3 campos de prompt e métricas
 - [x] Inteligência: NewsPage separar notícias irrelevantes das relevantes
+- [x] Bug: aba Inteligência mostra "acesso restrito" para todos, inclusive administradores — corrigido: IntelligencePage comparava role com "admin" (inglês) mas o valor real no banco é "administrador" (português)

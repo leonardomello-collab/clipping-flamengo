@@ -217,7 +217,7 @@ export default function IntelligencePage() {
   const [savingKey, setSavingKey] = useState<PromptKey | null>(null);
 
   const { data: prompts, isLoading, refetch } = trpc.intelligence.getPrompts.useQuery(undefined, {
-    enabled: user?.role === "admin",
+    enabled: user?.role === "administrador",
     staleTime: 60_000,
   });
 
@@ -227,7 +227,7 @@ export default function IntelligencePage() {
     },
   });
 
-  if (user?.role !== "admin") {
+  if (user?.role !== "administrador") {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3 text-muted-foreground">
         <AlertCircle className="w-10 h-10" />
